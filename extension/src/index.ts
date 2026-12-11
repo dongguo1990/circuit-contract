@@ -1,0 +1,1059 @@
+/**
+ * CircuitContract 扩展入口
+ *
+ * W2 已实现「选 → 锁 → 查」闭环：
+ *  1. 锁定选中对象：读选中集 → 选契约类型 → 填理由 → 存进扩展配置
+ *  2. 契约列表：查看 / 调整强度 / 删除
+ *  3. 检查契约：抽取当前工程 → 三键锚点解析 → 判定 → 报告 PASS/FAIL/未解析
+ *
+ * 仍未接入：Python 引擎（W3，经本地 HTTP）、空间类契约求值、面板数据联动。
+ */
+
+const PANEL_ID = 'circuit-contract-panel';
+const PANEL_HTML = '/iframe/index.html';
+const STORAGE_PREFIX = 'cc:contract:';
+
+// ---------------------------------------------------------------------------
+// 类型
+// ---------------------------------------------------------------------------
+type Fingerprint =
+	| { kind: 'part'; device: string; value?: string; footprint?: string }
+	| { kind: 'net'; endpoints: Array<[string, string]>; aliases?: string[] }
+	| { kind: 'board' };
+
+interface Lock {
+	id: string
+	type: string
+	title?: string
+	strength: 'hard' | 'soft' | 'advisory' | 'attested'
+	anchor: {
+		humanRef?: string
+		stable?: { uniqueId?: string; primitiveId?: string }
+		fingerprint: Fingerprint
+	}
+	expect: Record<string, any>
+	provenance: { how: string; by?: string; at?: string; note?: string }
+}
+
+interface ContractDoc {
+	schema: string
+	project: { uuid: string; name: string }
+	locks: Lock[]
+	waivers: any[]
+	updatedAt?: string
+}
+
+interface PartRec {
+	designator: string
+	uniqueId?: string
+	primitiveId?: string
+	device: string
+	footprint?: string
+	supplierId?: string
+	manufacturerId?: string
+}
+
+// ---------------------------------------------------------------------------
+// 生命周期
+// ---------------------------------------------------------------------------
+export function activate(status?: string, arg?: string): void {
+	// eslint-disable-next-line no-console
+	console.log('[circuit-contract] activated', status, arg);
+}
+
+export function about(): void {
+	eda.sys_Dialog.showInformationMessage(
+		'CircuitContract 0.2.0\n把设计意图变成可执行契约：改版后判定"有没有改坏、坏在哪"。',
+		'关于 CircuitContract',
+	);
+}
+
+export async function openPanel(): Promise<void> {
+	const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, 820, 560, PANEL_ID, {
+		title: 'CircuitContract · 电路契约',
+		minimizeButton: true,
+		maximizeButton: true,
+		grayscaleMask: false,
+	});
+	if (!ok)
+		eda.sys_ToastMessage.showMessage('面板打开失败：请确认扩展已正确安装', 'error');
+}
+
+// ---------------------------------------------------------------------------
+// 工具
+// ---------------------------------------------------------------------------
+function nowIso(): string {
+	return new Date().toISOString();
+}
+
+function norm(s: any): string {
+	return String(s ?? '').trim().toLowerCase();
+}
+
+async function projectInfo(): Promise<{ uuid: string; name: string }> {
+	const p = await eda.dmt_Project.getCurrentProjectInfo();
+	return { uuid: p?.uuid ?? 'unknown', name: p?.friendlyName ?? '' };
+}
+
+function storageKey(uuid: string): string {
+	return STORAGE_PREFIX + uuid;
+}
+
+function parseMaybeString(v: any): any {
+	if (typeof v === 'string') {
+		try { return JSON.parse(v); }
+		catch { return undefined; }
+	}
+	return v;
+}
+
+function isContractDoc(v: any): v is ContractDoc {
+	return !!v && typeof v === 'object' && Array.isArray(v.locks);
+}
+
+function emptyDoc(uuid: string, name: string): ContractDoc {
+	return { schema: 'circuit-contract/contract@0.3', project: { uuid, name }, locks: [], waivers: [] };
+}
+
+/** 列出所有以 cc:contract: 开头的扩展配置（形状兼容对象/数组两种返回）。 */
+function listContractConfigs(): Array<[string, any]> {
+	try {
+		const all: any = eda.sys_Storage.getExtensionAllUserConfigs();
+		if (!all) return [];
+		if (Array.isArray(all))
+			return all.map((x: any) => [String(x?.key ?? x?.name ?? ''), x?.value ?? x] as [string, any]);
+		return Object.entries(all) as Array<[string, any]>;
+	}
+	catch {
+		return [];
+	}
+}
+
+function loadDoc(uuid: string, name: string): ContractDoc {
+	const exact = parseMaybeString(eda.sys_Storage.getExtensionUserConfig(storageKey(uuid)));
+	if (isContractDoc(exact)) return exact;
+
+	// 升级/重装后精确 key 可能读不到：按 uuid 或工程名在全部契约配置里回找
+	for (const [key, value] of listContractConfigs()) {
+		if (!key.startsWith(STORAGE_PREFIX)) continue;
+		const doc = parseMaybeString(value);
+		if (!isContractDoc(doc)) continue;
+		if (doc.project?.uuid === uuid || (name && doc.project?.name === name))
+			return doc;
+	}
+
+	return emptyDoc(uuid, name);
+}
+
+// ---------------------------------------------------------------------------
+// 持久化：扩展配置（快，但重装/升级可能读不到） + 文档目录镜像（durable）
+//   Documents/LCEDA-Pro/circuit-contract/contract-<uuid>.json
+// ---------------------------------------------------------------------------
+async function mirrorDir(): Promise<string> {
+	try {
+		// 注意：getDocumentsPath() 返回 Promise<string>，必须 await
+		const docs = await eda.sys_FileSystem.getDocumentsPath();
+		if (!docs) return '';
+		return `${String(docs).replace(/\\/g, '/')}/LCEDA-Pro/circuit-contract/`;
+	}
+	catch {
+		return '';
+	}
+}
+
+async function saveMirror(doc: ContractDoc): Promise<boolean> {
+	const dir = await mirrorDir();
+	if (!dir) return false;
+	try {
+		await eda.sys_FileSystem.createDirectoryInFileSystem(dir);
+		const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+		return await eda.sys_FileSystem.saveFileToFileSystem(dir, blob, `contract-${doc.project.uuid}.json`);
+	}
+	catch {
+		return false;
+	}
+}
+
+async function loadMirror(uuid: string, name: string): Promise<ContractDoc | null> {
+	const dir = await mirrorDir();
+	if (!dir) return null;
+	try {
+		const file = await eda.sys_FileSystem.readFileFromFileSystem(`${dir}contract-${uuid}.json`);
+		if (!file) return null;
+		const doc = JSON.parse(await file.text());
+		if (!isContractDoc(doc)) return null;
+		doc.project = { uuid, name: name || doc.project?.name || '' };
+		return doc;
+	}
+	catch {
+		return null;
+	}
+}
+
+async function saveDoc(doc: ContractDoc): Promise<boolean> {
+	doc.updatedAt = nowIso();
+	let ok = false;
+	try {
+		ok = await eda.sys_Storage.setExtensionUserConfig(storageKey(doc.project.uuid), doc);
+	}
+	catch { ok = false; }
+	// 无论配置是否成功，都写镜像；镜像成功即视为持久化成功
+	const mirrored = await saveMirror(doc);
+	return ok || mirrored;
+}
+
+/** 先读扩展配置；读不到再读文档目录镜像（跨版本/重装可恢复）。 */
+async function loadDocAsync(uuid: string, name: string): Promise<ContractDoc> {
+	const live = loadDoc(uuid, name);
+	if (live.locks.length) return live;
+	const mirror = await loadMirror(uuid, name);
+	if (mirror) {
+		// 顺手回写配置，下次更快
+		void eda.sys_Storage.setExtensionUserConfig(storageKey(uuid), mirror).catch(() => undefined);
+		return mirror;
+	}
+	return live;
+}
+
+/** 让原理图页处于激活状态执行 fn，结束后把焦点还给原来的 PCB。 */
+async function withSchematicPage<T>(fn: () => Promise<T>): Promise<T> {
+	let beforePcb: any;
+	try {
+		beforePcb = await eda.dmt_Pcb.getCurrentPcbInfo();
+	}
+	catch {
+		beforePcb = undefined;
+	}
+
+	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+	if (!pages.length) throw new Error('工程里没有原理图页');
+	const tab = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
+	await eda.dmt_EditorControl.activateDocument(tab);
+	const ready = await eda.dmt_EditorControl.waitForDocumentReady(tab, 15000);
+	if (!ready) throw new Error(`原理图页 ${pages[0].name} 未就绪`);
+
+	try {
+		return await fn();
+	}
+	finally {
+		if (beforePcb && beforePcb.uuid) {
+			try {
+				const back = await eda.dmt_EditorControl.openDocument(beforePcb.uuid);
+				await eda.dmt_EditorControl.activateDocument(back);
+			}
+			catch { /* 恢复失败不影响主流程 */ }
+		}
+	}
+}
+
+/** 读当前工程的器件表（需原理图激活）。 */
+async function readParts(): Promise<{ parts: PartRec[]; nets: Record<string, string[]> }> {
+	const comps = await eda.sch_PrimitiveComponent.getAll();
+	const parts: PartRec[] = (comps || [])
+		.filter((c: any) => c.componentType === 'part')
+		.map((c: any) => ({
+			designator: c.designator || '',
+			uniqueId: c.uniqueId,
+			primitiveId: c.primitiveId,
+			device: c.component?.name || '',
+			footprint: c.footprint?.name || '',
+			supplierId: c.supplierId || '',
+			manufacturerId: c.manufacturerId || '',
+		}));
+
+	const nets: Record<string, string[]> = {};
+	try {
+		const raw = await eda.sch_Netlist.getNetlist();
+		const parsed = JSON.parse(raw);
+		for (const uid of Object.keys(parsed.components || {})) {
+			const pins = parsed.components[uid].pinInfoMap || {};
+			const des = parsed.components[uid].props?.Designator || uid;
+			for (const pn of Object.keys(pins)) {
+				const net = pins[pn].net;
+				if (!net) continue;
+				(nets[net] = nets[net] || []).push(`${des}.${pins[pn].number || pn}`);
+			}
+		}
+	}
+	catch { /* 网表失败不阻塞器件读取 */ }
+
+	return { parts, nets };
+}
+
+async function readSelectionIds(): Promise<{ domain: 'sch' | 'pcb'; id: string; type: string }[]> {
+	const out: { domain: 'sch' | 'pcb'; id: string; type: string }[] = [];
+	try {
+		for (const p of await eda.sch_SelectControl.getAllSelectedPrimitives()) {
+			const id = p.getState_PrimitiveId?.();
+			if (id) out.push({ domain: 'sch', id, type: p.getState_PrimitiveType?.() ?? 'unknown' });
+		}
+	}
+	catch { /* 不在原理图上下文 */ }
+	try {
+		for (const p of await eda.pcb_SelectControl.getAllSelectedPrimitives()) {
+			const id = p.getState_PrimitiveId?.();
+			if (id) out.push({ domain: 'pcb', id, type: p.getState_PrimitiveType?.() ?? 'unknown' });
+		}
+	}
+	catch { /* 不在 PCB 上下文 */ }
+	return out;
+}
+
+// ---------------------------------------------------------------------------
+// 锚点解析（与 engine/cc/anchors.py 同规则的精简 JS 版）
+// ---------------------------------------------------------------------------
+type Status = 'EXACT' | 'RENAMED' | 'MOVED' | 'AMBIGUOUS' | 'MISSING';
+
+function normalizeDevice(s: any): string {
+	return String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * 器件型号等价判断。
+ * 只允许"一侧带 LCSC 后缀、另一侧不带"的情况视为同一型号：
+ *   NE555DR  ==  NE555DR_C7593     ✓（换库同名料）
+ *   NE555DR_C7593 != NE555DR_C7594 ✗（不同料号，必须报漂移）
+ */
+function deviceEquivalent(a: any, b: any): boolean {
+	const x = normalizeDevice(a);
+	const y = normalizeDevice(b);
+	if (x === y) return true;
+	const strip = (s: string) => s.replace(/_c\d+$/, '');
+	if (strip(x) === strip(y) && (x === strip(x) || y === strip(y))) return true;
+	return false;
+}
+
+function normalizeFootprint(s: any): string {
+	return String(s ?? '').trim().toLowerCase().replace(/\s+/g, '');
+}
+
+/** 返回 null 表示匹配；否则返回人类可读的差异（写进失败信息，便于定位）。 */
+function fpPartDiff(fp: any, p: PartRec, expect?: any): string | null {
+	// 1) 有 LCSC 编号且一致时，视为同一颗料（换库不改料号）
+	if (expect?.supplierId && p.supplierId && String(expect.supplierId) === String(p.supplierId))
+		return null;
+	if (!deviceEquivalent(fp.device, p.device))
+		return `型号 ${fp.device} → ${p.device}`;
+	if (fp.footprint && p.footprint && normalizeFootprint(fp.footprint) !== normalizeFootprint(p.footprint))
+		return `封装 ${fp.footprint} → ${p.footprint}`;
+	return null;
+}
+
+type PartResolution = { status: Status; target?: PartRec; drift?: boolean; detail?: string };
+
+function resolvePart(lock: Lock, parts: PartRec[]): PartResolution {
+	const fp: any = lock.anchor.fingerprint;
+	const uid = lock.anchor.stable?.uniqueId;
+	const human = lock.anchor.humanRef;
+
+	if (uid) {
+		const hit = parts.find(p => p.uniqueId === uid);
+		if (hit) {
+			const d = fpPartDiff(fp, hit, lock.expect);
+			return { status: 'EXACT', target: hit, drift: !!d, detail: d ?? undefined };
+		}
+	}
+	if (human) {
+		const hits = parts.filter(p => p.designator === human);
+		if (hits.length === 1) {
+			const d = fpPartDiff(fp, hits[0], lock.expect);
+			return { status: 'EXACT', target: hits[0], drift: !!d, detail: d ?? undefined };
+		}
+		if (hits.length > 1) return { status: 'AMBIGUOUS' };
+	}
+	const cands = parts.filter(p => !fpPartDiff(fp, p, lock.expect));
+	if (cands.length === 1) return { status: 'RENAMED', target: cands[0] };
+	if (cands.length > 1) return { status: 'AMBIGUOUS' };
+	return { status: 'MISSING' };
+}
+
+function resolveNet(lock: Lock, nets: Record<string, string[]>): { status: Status; target?: string; drift?: boolean } {
+	const fp: any = lock.anchor.fingerprint;
+	const want = new Set<string>((fp.endpoints || []).map((e: string[]) => `${e[0]}.${e[1]}`));
+	const names = [lock.anchor.humanRef, ...(fp.aliases || [])].filter(Boolean) as string[];
+
+	for (const name of names) {
+		if (nets[name]) {
+			const have = new Set(nets[name]);
+			const same = want.size === have.size && [...want].every(x => have.has(x));
+			return { status: 'EXACT', target: name, drift: !same };
+		}
+	}
+
+	let best: { name: string; jac: number } | undefined;
+	for (const name of Object.keys(nets)) {
+		const have = new Set(nets[name]);
+		const inter = [...want].filter(x => have.has(x)).length;
+		const union = new Set([...want, ...have]).size;
+		const jac = union ? inter / union : 0;
+		if (jac >= 0.8 && (!best || jac > best.jac)) best = { name, jac };
+	}
+	if (best) return { status: 'RENAMED', target: best.name };
+	return { status: 'MISSING' };
+}
+
+// ---------------------------------------------------------------------------
+// 1. 锁定选中对象
+// ---------------------------------------------------------------------------
+const TYPE_OPTIONS: Record<string, { value: string; displayContent: string }[]> = {
+	part: [
+		{ value: 'identity', displayContent: '器件同一性：型号/封装/参数不许换' },
+		{ value: 'presence', displayContent: '存在性：这个器件不许删' },
+		{ value: 'note', displayContent: '设计注记：只记录经验，不参与判定' },
+	],
+	net: [
+		{ value: 'topology', displayContent: '网络拓扑：连接关系不许变' },
+		{ value: 'note', displayContent: '设计注记：只记录经验，不参与判定' },
+	],
+	other: [
+		{ value: 'note', displayContent: '设计注记：只记录经验，不参与判定' },
+	],
+};
+
+type Prepared = { parts: PartRec[]; projectUuid: string; projectName: string } | { error: string };
+
+async function prepareSelection(): Promise<Prepared> {
+	const info = await projectInfo();
+	return await withSchematicPage(async () => {
+		const ids = await readSelectionIds();
+		if (!ids.length) return { error: '没有选中对象：请先在原理图里选中器件' } as Prepared;
+		const { parts } = await readParts();
+		const byId = new Map(parts.map(p => [p.primitiveId, p]));
+		const selected = ids.map(i => byId.get(i.id)).filter(Boolean) as PartRec[];
+		if (!selected.length) return { error: '选中的不是器件（W2 仅支持器件；导线/图元请用注记）' } as Prepared;
+		return { parts: selected, projectUuid: info.uuid, projectName: info.name } as Prepared;
+	});
+}
+
+/** 一键锁定：不弹任何对话框，直接按"器件同一性"落库（保证可用的最短路径） */
+export async function lockSelectionQuick(): Promise<void> {
+	try {
+		const prep = await prepareSelection();
+		if ('error' in prep) {
+			eda.sys_ToastMessage.showMessage(prep.error, 'warn');
+			return;
+		}
+		await commitLocks(prep.parts, 'identity', '', prep.projectUuid, prep.projectName);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`一键锁定失败：${err?.message ?? err}`, 'error');
+	}
+}
+
+/** 路径二：只弹一个输入框填理由（器件同一性 + 理由） */
+export async function lockSelectionWithReason(): Promise<void> {
+	try {
+		const prep = await prepareSelection();
+		if ('error' in prep) {
+			eda.sys_ToastMessage.showMessage(prep.error, 'warn');
+			return;
+		}
+		const summary = prep.parts.slice(0, 6).map(p => `${p.designator}（${p.device}）`).join('、');
+		eda.sys_Dialog.showInputDialog(
+			`已选中 ${prep.parts.length} 个器件：${summary}`,
+			'写清依据，会写入契约 provenance，评审与交接可追溯',
+			'锁定并填写理由（器件同一性）',
+			'text',
+			'',
+			{},
+			(reason: any) => {
+				void commitLocks(prep.parts, 'identity', String(reason ?? ''), prep.projectUuid, prep.projectName);
+			},
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`锁定失败：${err?.message ?? err}`, 'error');
+	}
+}
+
+/** 路径三：只弹一个选择框选类型（理由留空） */
+export async function lockSelectionWithType(): Promise<void> {
+	try {
+		const prep = await prepareSelection();
+		if ('error' in prep) {
+			eda.sys_ToastMessage.showMessage(prep.error, 'warn');
+			return;
+		}
+		const summary = prep.parts.slice(0, 6).map(p => `${p.designator}（${p.device}）`).join('、');
+		eda.sys_Dialog.showSelectDialog(
+			TYPE_OPTIONS.part,
+			`已选中 ${prep.parts.length} 个器件：${summary}`,
+			'选择锁定方式（理由可稍后补充）',
+			'锁定并选择类型',
+			'identity',
+			false,
+			(value: any) => {
+				const chosen = String(value || 'identity');
+				void commitLocks(prep.parts, chosen, '', prep.projectUuid, prep.projectName);
+			},
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`锁定失败：${err?.message ?? err}`, 'error');
+	}
+}
+async function commitLocks(
+	parts: PartRec[],
+	type: string,
+	reason: string,
+	projectUuid: string,
+	projectName: string,
+): Promise<void> {
+	const doc = await loadDocAsync(projectUuid, projectName);
+	const stamp = Date.now().toString(36);
+	for (let i = 0; i < parts.length; i++) {
+		const p = parts[i];
+		const id = `L-${stamp}-${i + 1}`;
+		const fp: Fingerprint = { kind: 'part', device: p.device };
+		if (p.footprint) (fp as any).footprint = p.footprint;
+
+		const lock: Lock = {
+			id,
+			type,
+			title: `${p.designator} ${type}`,
+			strength: type === 'note' ? 'advisory' : 'hard',
+			anchor: {
+				humanRef: p.designator,
+				...(p.uniqueId ? { stable: { uniqueId: p.uniqueId, primitiveId: p.primitiveId } } : {}),
+				fingerprint: fp,
+			},
+			expect:
+				type === 'identity'
+					? {
+						device: p.device,
+						...(p.footprint ? { footprint: p.footprint } : {}),
+						...(p.supplierId ? { supplierId: p.supplierId } : {}),
+					}
+					: type === 'presence'
+						? { must: true }
+						: { text: reason || '（未填写理由）' },
+			provenance: { how: 'selection', by: 'user', at: nowIso(), note: reason || '' },
+		};
+
+		// 同一个位号 + 同类型只保留最新一条，避免"越锁越多、旧的永远 FAIL"
+		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === p.designator && l.type === type));
+		doc.locks.push(lock);
+	}
+
+	try {
+		const ok = await saveDoc(doc);
+		eda.sys_ToastMessage.showMessage(
+			ok
+				? `已创建 ${parts.length} 条契约（${type} ${parts.map(p => p.designator).join('/')}），当前共 ${doc.locks.length} 条。用「契约列表」查看，「检查契约」验证`
+				: '契约保存失败：扩展存储返回 false',
+			ok ? 'success' : 'error',
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`契约保存异常：${err?.message ?? err}`, 'error');
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 2. 契约列表 / 编辑
+// ---------------------------------------------------------------------------
+/** 契约详情（只读）：把每条契约的类型、强度、目标、理由、时间列清楚 */
+export async function listContracts(): Promise<void> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		if (!doc.locks.length) {
+			eda.sys_ToastMessage.showMessage('当前工程还没有契约：选中对象后用「一键锁定」创建', 'info');
+			return;
+		}
+
+		const blocks = doc.locks.map((l, i) =>
+			`${i + 1}) ${l.id}  [${l.strength}]  ${l.type}\n`
+			+ `   目标：${l.anchor.humanRef ?? '(无)'}\n`
+			+ `   理由：${(l.provenance.note || '（未填写）').replace(/\s*\|\s*rebaseline@\S+/g, '')}\n`
+			+ `   创建：${(l.provenance.at ?? '').slice(0, 19).replace('T', ' ')}  来源：${l.provenance.how}`,
+		);
+
+		eda.sys_Dialog.showInformationMessage(
+			`共 ${doc.locks.length} 条契约\n\n${blocks.join('\n\n')}`,
+			'契约详情',
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`读取契约失败：${err?.message ?? err}`, 'error');
+	}
+}
+
+type ProjectRef = { uuid: string; name: string };
+
+function lockSummary(lock: Lock, index: number): string {
+	const note = (lock.provenance.note || '').replace(/\s*\|\s*rebaseline@\S+/g, '');
+	return `${index + 1}. ${lock.id} [${lock.strength}] ${lock.type} ${lock.anchor.humanRef ?? ''}${note ? ` · ${note}` : ''}`;
+}
+
+function lockDetail(lock: Lock): string {
+	const fp: any = lock.anchor.fingerprint;
+	const desc = fp.kind === 'part'
+		? `型号 ${fp.device}${fp.footprint ? ` / 封装 ${fp.footprint}` : ''}`
+		: fp.kind === 'net' ? `网络 ${lock.anchor.humanRef ?? ''}（${(fp.endpoints || []).length} 个端点）` : '整板';
+	return `目标：${lock.anchor.humanRef ?? '(无)'}\n指纹：${desc}\n类型：${lock.type}（强度 ${lock.strength}）\n`
+		+ `理由：${(lock.provenance.note || '（未填写）').replace(/\s*\|\s*rebaseline@\S+/g, '')}\n`
+		+ `创建：${(lock.provenance.at ?? '').slice(0, 19).replace('T', ' ')}  来源：${lock.provenance.how}`;
+}
+
+async function saveAndToast(doc: ContractDoc, message: string): Promise<void> {
+	try {
+		const ok = await saveDoc(doc);
+		eda.sys_ToastMessage.showMessage(ok ? message : '保存失败：扩展存储返回 false', ok ? 'success' : 'error');
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`保存异常：${err?.message ?? err}`, 'error');
+	}
+}
+
+/** 管理契约：选一条 → 看详情 / 改强度 / 改理由 / 删除 */
+export async function manageContracts(): Promise<void> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		if (!doc.locks.length) {
+			eda.sys_ToastMessage.showMessage('当前工程还没有契约：选中对象后用「一键锁定」创建', 'info');
+			return;
+		}
+
+		eda.sys_Dialog.showSelectDialog(
+			doc.locks.map((l, i) => ({ value: l.id, displayContent: lockSummary(l, i) })),
+			`共 ${doc.locks.length} 条契约`,
+			'选择一条契约，进入查看 / 修改 / 删除',
+			'管理契约',
+			doc.locks[0].id,
+			false,
+			(id: any) => {
+				// 不在对话框回调里同步再弹一个：延后一拍
+				setTimeout(() => { void openLockActions(info, String(id)); }, 120);
+			},
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`打开契约管理失败：${err?.message ?? err}`, 'error');
+	}
+}
+
+async function openLockActions(info: ProjectRef, id: string): Promise<void> {
+	try {
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const lock = doc.locks.find(l => l.id === id);
+		if (!lock) {
+			eda.sys_ToastMessage.showMessage('该契约已不存在（可能已被删除）', 'warn');
+			return;
+		}
+
+		eda.sys_Dialog.showSelectDialog(
+			[
+				{ value: 'view', displayContent: '查看详情' },
+				{ value: 'strength', displayContent: '修改强度（hard / soft / advisory）' },
+				{ value: 'reason', displayContent: '修改理由' },
+				{ value: 'delete', displayContent: '删除这条契约' },
+			],
+			lockDetail(lock),
+			'选择要执行的操作',
+			`契约 ${lock.id}`,
+			'view',
+			false,
+			(action: any) => setTimeout(() => applyLockAction(info, id, String(action)), 120),
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`打开操作菜单失败：${err?.message ?? err}`, 'error');
+	}
+}
+
+async function applyLockAction(info: ProjectRef, id: string, action: string): Promise<void> {
+	try {
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const lock = doc.locks.find(l => l.id === id);
+		if (!lock) {
+			eda.sys_ToastMessage.showMessage('该契约已不存在', 'warn');
+			return;
+		}
+
+		if (action === 'view') {
+			eda.sys_Dialog.showInformationMessage(lockDetail(lock), `契约 ${lock.id}`);
+			return;
+		}
+
+		if (action === 'strength') {
+			eda.sys_Dialog.showSelectDialog(
+				[
+					{ value: 'hard', displayContent: 'hard：违反即阻断（用于已验证/结构/安规）' },
+					{ value: 'soft', displayContent: 'soft：违反给警告，可豁免（用于预算类）' },
+					{ value: 'advisory', displayContent: 'advisory：只提示，不参与判定（用于经验注记）' },
+				],
+				`当前强度：${lock.strength}`,
+				'选择新的强度',
+				`修改强度 · ${lock.id}`,
+				lock.strength,
+				false,
+				(value: any) => {
+					const next = String(value) as Lock['strength'];
+					lock.strength = next;
+					lock.provenance.at = nowIso();
+					void saveAndToast(doc, `${lock.id} 强度已改为 ${next}`);
+				},
+			);
+			return;
+		}
+
+		if (action === 'reason') {
+			eda.sys_Dialog.showInputDialog(
+				'修改理由会覆盖原备注，并更新时间',
+				'原理由：' + ((lock.provenance.note || '').replace(/\s*\|\s*rebaseline@\S+/g, '') || '（无）'),
+				`修改理由 · ${lock.id}`,
+				'text',
+				lock.provenance.note ?? '',
+				{},
+				(reason: any) => {
+					lock.provenance.note = String(reason ?? '');
+					lock.provenance.at = nowIso();
+					void saveAndToast(doc, `${lock.id} 理由已更新`);
+				},
+			);
+			return;
+		}
+
+		if (action === 'delete') {
+			eda.sys_Dialog.showConfirmationMessage(
+				`确定删除契约 ${lock.id}（${lock.type} ${lock.anchor.humanRef ?? ''}）？\n\n删除后可重新「一键锁定」重建。`,
+				'删除契约',
+				'删除',
+				'取消',
+				(yes: boolean) => {
+					if (!yes) return;
+					doc.locks = doc.locks.filter(l => l.id !== id);
+					void saveAndToast(doc, `已删除 ${id}，剩余 ${doc.locks.length} 条`);
+				},
+			);
+		}
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`操作失败：${err?.message ?? err}`, 'error');
+	}
+}
+export async function checkContract(): Promise<void> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		if (!doc.locks.length) {
+			eda.sys_ToastMessage.showMessage('没有契约可检查。升级/重装扩展可能读不到旧配置：请选中对象用「一键锁定」重建，或用「从文件导入契约…」恢复备份。', 'warn');
+			return;
+		}
+
+		const snapshot = await withSchematicPage(async () => readParts());
+
+		let pass = 0;
+		let fail = 0;
+		let unresolved = 0;
+		const failures: string[] = [];
+
+		for (const lock of doc.locks) {
+			if ((lock as any).enabled === false) continue;
+			const kind = (lock.anchor.fingerprint as any).kind;
+
+			if (kind === 'part') {
+				const r = resolvePart(lock, snapshot.parts);
+				if (!r.target) {
+					unresolved++;
+					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 锚点未解析（${r.status}）`);
+					continue;
+				}
+				if (r.drift && lock.strength !== 'advisory') {
+					fail++;
+					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 指纹漂移（${r.detail ?? '型号/封装已变'}）`);
+					continue;
+				}
+				pass++;
+			}
+			else if (kind === 'net') {
+				const r = resolveNet(lock, snapshot.nets);
+				if (!r.target) {
+					unresolved++;
+					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 锚点未解析（${r.status}）`);
+					continue;
+				}
+				if (r.drift) {
+					fail++;
+					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 端点集合已变`);
+					continue;
+				}
+				pass++;
+			}
+			else {
+				pass++; // board 类：W3 接引擎
+			}
+		}
+
+		const pairs = new Map<string, number>();
+		for (const l of doc.locks) {
+			const key = `${l.anchor.humanRef ?? ''}|${l.type}`;
+			pairs.set(key, (pairs.get(key) ?? 0) + 1);
+		}
+		const dupGroups = [...pairs.values()].filter(n => n > 1).length;
+
+		const head = `PASS ${pass} / FAIL ${fail} / 未解析 ${unresolved}（共 ${doc.locks.length} 条）`;
+		if (fail || unresolved) {
+			const tail: string[] = [];
+			if (unresolved) tail.push('未解析必须按 INCOMPLETE 处理，不得当作 PASS。');
+			if (dupGroups) tail.push(`提示：检测到 ${dupGroups} 组重复契约（同位号同类型），可用「更新契约基线」或「契约列表」清理。`);
+			eda.sys_Dialog.showInformationMessage(
+				`${head}\n\n${failures.slice(0, 12).join('\n')}${failures.length > 12 ? `\n… 共 ${failures.length} 条问题` : ''}`
+				+ (tail.length ? `\n\n${tail.join('\n')}` : ''),
+				'契约检查结果',
+			);
+		}
+		else {
+			eda.sys_ToastMessage.showMessage(`${head}：全部满足`, 'success');
+		}
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`检查失败：${err?.message ?? err}`, 'error');
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 4. 自检（远程排障用：一次性验证工程读取 / 存储 / 抽取三条链路）
+// ---------------------------------------------------------------------------
+export async function diagnose(): Promise<void> {
+	const lines: string[] = [];
+	let info = { uuid: 'unknown', name: '' };
+	try {
+		info = await projectInfo();
+		lines.push(`工程：${info.name || '(未命名)'}  uuid=${info.uuid.slice(0, 10)}…`);
+	}
+	catch (e: any) {
+		lines.push(`工程读取失败：${e?.message ?? e}`);
+	}
+
+	try {
+		try {
+			const keys = listContractConfigs().filter(([k]) => k.startsWith(STORAGE_PREFIX));
+			lines.push(`存储可见契约键：${keys.length} 个`);
+		}
+		catch { /* ignore */ }
+
+		const key = 'cc:diag';
+		const wrote = await eda.sys_Storage.setExtensionUserConfig(key, { t: Date.now() });
+		const back = eda.sys_Storage.getExtensionUserConfig(key);
+		lines.push(`扩展存储：write=${wrote} read=${back ? 'ok' : 'null'}`);
+	}
+	catch (e: any) {
+		lines.push(`扩展存储异常：${e?.message ?? e}`);
+	}
+
+	try {
+		const doc = await loadDocAsync(info.uuid, info.name);
+		lines.push(`契约：${doc.locks.length} 条（key=cc:contract:${info.uuid.slice(0, 8)}…）`);
+		if (doc.locks.length)
+			lines.push('  ' + doc.locks.slice(0, 5).map(l => `${l.id}[${l.type}]${l.anchor.humanRef ?? ''}`).join('  '));
+	}
+	catch (e: any) {
+		lines.push(`契约读取异常：${e?.message ?? e}`);
+	}
+
+	try {
+		const dir = mirrorDir();
+		const mirror = await loadMirror(info.uuid, info.name);
+		lines.push(`镜像目录：${dir || '(不可用)'}`);
+		lines.push(`镜像文件：${mirror ? `存在（${mirror.locks.length} 条契约）` : '不存在'}`);
+	}
+	catch (e: any) {
+		lines.push(`镜像检查异常：${e?.message ?? e}`);
+	}
+
+	try {
+		const snap = await withSchematicPage(async () => readParts());
+		lines.push(`工程抽取：器件 ${snap.parts.length} 个 / 网络 ${Object.keys(snap.nets).length} 个`);
+	}
+	catch (e: any) {
+		lines.push(`工程抽取异常：${e?.message ?? e}`);
+	}
+
+	const text = lines.join('\n');
+	// 延后一拍，避免与"切换文档"竞争同一个对话框通道
+	setTimeout(() => {
+		try {
+			eda.sys_Dialog.showInformationMessage(text, 'CircuitContract 自检');
+		}
+		catch {
+			eda.sys_ToastMessage.showMessage('自检完成（对话框不可用，结果见上）', 'info');
+		}
+	}, 120);
+}
+
+// ---------------------------------------------------------------------------
+// 5. 更新契约基线（把"这次改动是有意的"这件事记录成一次审批）
+// ---------------------------------------------------------------------------
+export async function rebaseline(): Promise<void> {
+	try {
+		const prep = await prepareSelection();
+		if ('error' in prep) {
+			eda.sys_ToastMessage.showMessage(prep.error, 'warn');
+			return;
+		}
+
+		const doc = await loadDocAsync(prep.projectUuid, prep.projectName);
+		const targets = new Set(prep.parts.map(p => p.designator));
+		const affected = doc.locks.filter(l => l.anchor.humanRef && targets.has(l.anchor.humanRef));
+
+		if (!affected.length) {
+			eda.sys_ToastMessage.showMessage('选中的器件没有对应契约：先用「一键锁定」创建', 'warn');
+			return;
+		}
+
+		eda.sys_Dialog.showConfirmationMessage(
+			`将用当前状态更新 ${affected.length} 条契约的基线：\n${affected.map(l => `${l.id} ${l.anchor.humanRef}`).join('\n')}\n\n`
+			+ '这一步等于"批准这次改动"，会记录时间与理由。',
+			'更新契约基线',
+			'批准更新',
+			'取消',
+			async (yes: boolean) => {
+				if (!yes) return;
+				const now = nowIso();
+				for (const lock of affected) {
+					const part = prep.parts.find(p => p.designator === lock.anchor.humanRef);
+					if (!part) continue;
+					lock.anchor.fingerprint = {
+						kind: 'part',
+						device: part.device,
+						...(part.footprint ? { footprint: part.footprint } : {}),
+					} as Fingerprint;
+					if (part.uniqueId) lock.anchor.stable = { uniqueId: part.uniqueId, primitiveId: part.primitiveId };
+					lock.expect = {
+						...lock.expect,
+						device: part.device,
+						...(part.footprint ? { footprint: part.footprint } : {}),
+						...(part.supplierId ? { supplierId: part.supplierId } : {}),
+					};
+					lock.provenance = { ...lock.provenance, at: now, note: `${lock.provenance.note ?? ''} | rebaseline@${now}`.trim() };
+				}
+				const ok = await saveDoc(doc);
+				eda.sys_ToastMessage.showMessage(
+					ok ? `已更新 ${affected.length} 条契约基线，重新「检查契约」应通过` : '基线保存失败',
+					ok ? 'success' : 'error',
+				);
+			},
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`更新基线失败：${err?.message ?? err}`, 'error');
+	}
+}
+// ---------------------------------------------------------------------------
+// 6. 契约文件导出 / 导入（让契约脱离扩展配置，能进 git、能跨版本）
+// ---------------------------------------------------------------------------
+export async function exportContracts(): Promise<void> {
+	try {
+		const { doc } = await withSchematicPage(async () => {
+			const info = await projectInfo();
+			return { doc: await loadDocAsync(info.uuid, info.name) };
+		});
+
+		if (!doc.locks.length) {
+			eda.sys_ToastMessage.showMessage('当前工程没有契约可导出：先「一键锁定」创建', 'warn');
+			return;
+		}
+
+		const text = JSON.stringify(doc, null, 2);
+		const name = `circuit-contract-${new Date().toISOString().slice(0, 10)}.json`;
+		const file = new File([text], name, { type: 'application/json' });
+		eda.sys_FileSystem.saveFile(file, name);
+		eda.sys_ToastMessage.showMessage(`已生成 ${doc.locks.length} 条契约的导出文件，请在保存对话框中选择位置`, 'info');
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`导出失败：${err?.message ?? err}`, 'error');
+	}
+}
+
+export async function importContracts(): Promise<void> {
+	try {
+		const paths = await eda.sys_FileSystem.openReadFilePathDialog(['json'], false);
+		if (!paths || !paths.length) return;
+
+		const file = await eda.sys_FileSystem.readFileFromFileSystem(paths[0]);
+		if (!file) {
+			eda.sys_ToastMessage.showMessage('读取文件失败', 'error');
+			return;
+		}
+
+		const text = await file.text();
+		const doc = JSON.parse(text);
+		if (!isContractDoc(doc)) {
+			eda.sys_ToastMessage.showMessage('不是有效的契约文件（缺少 locks 数组）', 'error');
+			return;
+		}
+
+		const info = await projectInfo();
+		doc.project = { uuid: info.uuid, name: info.name };
+		doc.updatedAt = nowIso();
+
+		const ok = await saveDoc(doc);
+		eda.sys_ToastMessage.showMessage(
+			ok ? `已导入 ${doc.locks.length} 条契约，可「检查契约」验证` : '导入后保存失败',
+			ok ? 'success' : 'error',
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`导入失败：${err?.message ?? err}`, 'error');
+	}
+}
+// ---------------------------------------------------------------------------
+// 7. 自测（无对话框；供 CLI/CI 调用，返回 JSON）
+//    CLI: lceda-pro invoke --session <id> --ext-uuid <uuid> \
+//         --code "return await globalThis.__cc.selftest('U4')"
+// ---------------------------------------------------------------------------
+export async function selftest(designator?: string): Promise<any> {
+	const out: any = { steps: [] as string[] };
+	try {
+		const info = await projectInfo();
+		out.project = info;
+
+		const parts = await withSchematicPage(async () => (await readParts()).parts);
+		out.steps.push(`读取器件 ${parts.length} 个`);
+		const target = parts.find(p => p.designator === (designator || parts[0]?.designator));
+		out.target = target ? `${target.designator} / ${target.device}` : null;
+		if (!target) return { ...out, error: `找不到位号 ${designator ?? '(空)'}` };
+
+		await commitLocks([target], 'identity', 'selftest', info.uuid, info.name);
+		out.steps.push(`创建契约：${target.designator}`);
+
+		const doc = await loadDocAsync(info.uuid, info.name);
+		out.locks = doc.locks.length;
+
+		const dir = await mirrorDir();
+		const mirror = await loadMirror(info.uuid, info.name);
+		out.mirror = { dir, exists: !!mirror, locks: mirror ? mirror.locks.length : 0 };
+
+		const snap = await withSchematicPage(async () => readParts());
+		const verdicts = doc.locks.map((lock) => {
+			if ((lock.anchor.fingerprint as any).kind === 'part') {
+				const r = resolvePart(lock, snap.parts);
+				return { id: lock.id, status: r.status, drift: !!r.drift, detail: r.detail ?? null };
+			}
+			return { id: lock.id, status: 'SKIP(非part)', drift: false, detail: null };
+		});
+		out.verdicts = verdicts;
+		out.pass = verdicts.filter(v => v.status !== 'MISSING' && !v.drift).length;
+		out.fail = verdicts.length - out.pass;
+		return out;
+	}
+	catch (err: any) {
+		return { ...out, error: String(err?.message ?? err) };
+	}
+}
+
+/** 供 CLI 自测调用：把关键函数挂到 globalThis（仅本扩展上下文可见）。 */
+(globalThis as any).__cc = {
+	selftest,
+	loadDocAsync,
+	saveDoc,
+	mirrorDir,
+	loadMirror,
+	checkContract,
+	listContracts,
+	diagnose,
+	version: '0.2.7',
+};

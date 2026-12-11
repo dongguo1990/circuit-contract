@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CircuitContract · 电路契约</title>
+<style>
+  :root {
+    --bg: #1b1d21; --panel: #23262b; --line: #33373d; --fg: #e6e8ea;
+    --dim: #9aa0a6; --accent: #4c9ffe; --ok: #48b881; --warn: #d9a441; --fail: #e05c5c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif;
+    height: 100vh; display: flex; flex-direction: column;
+  }
+  header { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 14px; margin: 0; font-weight: 600; }
+  .tag { font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
+  nav { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
+  nav button {
+    background: none; border: none; color: var(--dim); padding: 7px 12px; cursor: pointer;
+    border-bottom: 2px solid transparent; font-size: 13px;
+  }
+  nav button.active { color: var(--fg); border-bottom-color: var(--accent); }
+  main { flex: 1; overflow: auto; padding: 14px; }
+  section { display: none; }
+  section.active { display: block; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  th { color: var(--dim); font-weight: 500; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 8px; border: 1px solid; }
+  .hard { color: var(--fail); border-color: var(--fail); }
+  .soft { color: var(--warn); border-color: var(--warn); }
+  .adv { color: var(--dim); border-color: var(--line); }
+  .empty { color: var(--dim); text-align: center; padding: 36px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 13px; }
+  .row { display: flex; justify-content: space-between; padding: 5px 0; color: var(--dim); }
+  .row b { color: var(--fg); font-weight: 500; }
+  footer { padding: 8px 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11.5px; }
+  code { background: #2b2f35; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>CircuitContract · 电路契约</h1>
+    <span class="tag">W2 闭环</span>
+    <span class="tag">契约 5 · 违规 0</span>
+  </header>
+
+  <nav>
+    <button class="active" data-tab="locks">契约</button>
+    <button data-tab="review">变更审阅</button>
+    <button data-tab="approve">审批</button>
+    <button data-tab="knowledge">知识包</button>
+  </nav>
+
+  <main>
+    <section id="locks" class="active">
+      <table>
+        <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>状态</th></tr></thead>
+        <tbody>
+          <tr><td>L-001</td><td>空间锚定</td><td>DC1</td><td><span class="badge hard">hard</span></td><td>active</td></tr>
+          <tr><td>L-002</td><td>网络拓扑</td><td>VCC</td><td><span class="badge hard">hard</span></td><td>active</td></tr>
+          <tr><td>L-003</td><td>去耦</td><td>VCC</td><td><span class="badge soft">soft</span></td><td>active</td></tr>
+          <tr><td>L-004</td><td>设计注记</td><td>R2</td><td><span class="badge adv">advisory</span></td><td>active</td></tr>
+          <tr><td>L-005</td><td>DRC 基线</td><td>整板</td><td><span class="badge hard">hard</span></td><td>active</td></tr>
+        </tbody>
+      </table>
+      <p class="empty">以上为示例行。真实契约由「锁定选中对象」创建，存在扩展配置里；面板数据联动在 W3 接入引擎后打开。</p>
+    </section>
+
+    <section id="review">
+      <div class="card">
+        <h3>本次变更</h3>
+        <div class="row"><span>新增/删除器件</span><b>0 / 0</b></div>
+        <div class="row"><span>网络拓扑变更</span><b>0</b></div>
+        <div class="row"><span>新增 DRC 违规</span><b>0</b></div>
+        <div class="row"><span>未解析锚点</span><b>0</b></div>
+      </div>
+      <p class="empty">W3 接入判定引擎后，这里显示违规列表；点击任一条应跳转到画布并高亮对象。</p>
+    </section>
+
+    <section id="approve">
+      <div class="card">
+        <h3>基线时间线</h3>
+        <div class="row"><span>b-2026-12-06</span><b>由 user 批准 · 5 条契约</b></div>
+      </div>
+      <p class="empty">批准动作必须记录"谁、何时、为什么"，且 Agent 无权自行批准。</p>
+    </section>
+
+    <section id="knowledge">
+      <div class="card">
+        <h3>已启用知识包</h3>
+        <div class="row"><span>kp/power/ldo@1.0.0</span><b>advisory</b></div>
+        <div class="row"><span>kp/reset/basic@1.0.0</span><b>advisory</b></div>
+      </div>
+      <p class="empty">知识包默认 advisory，用户可逐条提升为 soft/hard，提升动作留痕。</p>
+    </section>
+  </main>
+
+  <footer>数据来源：扩展命令空间 · 契约存于扩展配置 · 引擎经本地 HTTP 接入（W3）</footer>
+
+  <script>
+    document.querySelectorAll('nav button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>
