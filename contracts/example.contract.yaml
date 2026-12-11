@@ -1,0 +1,96 @@
+schema: circuit-contract/contract@0.3
+version: "0.3"
+project:
+  uuid: 3aa5bbb2bce8527e2ef94ff7e99696094afa9d8a7e9817ce5a917560a21abad6
+  name: New Project_2026-12-06_16-13-21
+  format: eprj2
+baseline:
+  id: b-2026-12-06T16-50
+  digest: "fnv:68c1a1ec9f6e207c"
+
+locks:
+  # 结构件定位：连接器位置/朝向不许动（G4 + P5）
+  - id: L-001
+    type: placement
+    title: DC 插座结构定位
+    strength: hard
+    anchor:
+      humanRef: DC1
+      fingerprint:
+        kind: part
+        device: DC005-T20
+        footprint: DC-IN-TH_DC005-T20
+    expect: {x: 100.5, y: 108.0, tolMm: 0.1, layer: TOP}
+    provenance:
+      how: selection
+      by: user
+      at: "2026-12-06T17:20:00+08:00"
+      note: 与外壳开孔配合
+
+  # 已验证的运放偏置网络：拓扑不许变（G3 + P3）
+  - id: L-002
+    type: topology
+    title: U1 偏置网络拓扑
+    strength: hard
+    anchor:
+      humanRef: $1N6954
+      fingerprint:
+        kind: net
+        aliases: ["$1N6954"]
+        endpoints: [["U1", "2"], ["R2", "1"], ["R3", "1"]]
+    expect: {allowAddedPins: false, allowRemovedPins: false}
+    provenance:
+      how: nl
+      by: user
+      at: "2026-12-06T17:22:00+08:00"
+
+  # 去耦数量（知识包产出，默认 advisory，由用户提升为 soft）
+  - id: L-003
+    type: decoupling
+    title: VCC 去耦不少于 2 颗
+    strength: soft
+    anchor:
+      humanRef: VCC
+      fingerprint:
+        kind: net
+        endpoints: [["C1", "1"], ["C2", "1"], ["U1", "1"]]
+    expect: {minCaps: 2, maxDistanceMm: 3}
+    provenance:
+      how: knowledge-pack
+      pack: kp/power/ldo@1.0.0
+      confidence: 0.6
+
+  # 纯知识注记（不可机判）
+  - id: L-004
+    type: note
+    title: 分压电阻匹配提醒
+    strength: advisory
+    anchor:
+      humanRef: R2
+      fingerprint:
+        kind: part
+        device: RES-0603
+        value: 10k
+    expect:
+      text: R2/R3 共同决定偏置点，改任一只必须重算静态工作点
+      tags: [review, analog]
+    provenance:
+      how: dsl
+      by: user
+
+  # DRC 差分基线：只拦新增违规
+  - id: L-005
+    type: drc-baseline
+    title: 不允许新增 DRC 违规
+    strength: hard
+    scope: project
+    anchor:
+      fingerprint: {kind: board}
+    expect:
+      maxNewViolations: 0
+      waivers: ["Import Changes"]
+    provenance:
+      how: dsl
+      by: user
+
+waivers: []

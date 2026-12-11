@@ -1,0 +1,20 @@
+[project]
+name = "circuit-contract-engine"
+version = "0.3.0"
+description = "CircuitContract 判定引擎：契约模型、三键锚点解析、谓词求值"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6.0"]
+
+[project.scripts]
+cc = "cc.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["cc*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

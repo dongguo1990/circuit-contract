@@ -1,0 +1,99 @@
+schema: circuit-contract/contract@0.3
+version: '0.3'
+project:
+  uuid: 3aa5bbb2bce8527e2ef94ff7e99696094afa9d8a7e9817ce5a917560a21abad6
+  name: New Project_2026-12-06_16-13-21
+locks:
+- id: L-001
+  type: identity
+  title: DC1 型号与封装锁定
+  strength: hard
+  anchor:
+    humanRef: DC1
+    stable:
+      uniqueId: gge1
+    fingerprint:
+      kind: part
+      device: DC005-T20
+      footprint: DC-IN-TH_DC005-T20
+  expect:
+    device: DC005-T20
+    footprint: DC-IN-TH_DC005-T20
+  provenance:
+    how: dsl
+    by: gen_contract.py
+- id: L-002
+  type: presence
+  title: C5 必须存在
+  strength: hard
+  anchor:
+    humanRef: C5
+    fingerprint:
+      kind: part
+      device: RF063M101LO8*16TA-1A1E
+  expect:
+    must: true
+  provenance:
+    how: dsl
+    by: gen_contract.py
+- id: L-003
+  type: topology
+  title: VCC 网络拓扑锁定
+  strength: hard
+  anchor:
+    humanRef: VCC
+    fingerprint:
+      kind: net
+      aliases:
+      - VCC
+      endpoints:
+      - - C5
+        - '1'
+      - - D1
+        - '1'
+      - - R4
+        - '1'
+      - - R8
+        - '3'
+      - - U3
+        - '8'
+      - - U4
+        - '4'
+      - - U4
+        - '8'
+  expect:
+    allowAddedPins: false
+    allowRemovedPins: false
+  provenance:
+    how: dsl
+    by: gen_contract.py
+- id: L-004
+  type: note
+  title: R2 人工复核提醒
+  strength: advisory
+  anchor:
+    humanRef: R2
+    fingerprint:
+      kind: part
+      device: MFR0W4F2002A50
+  expect:
+    text: 由 gen_contract.py 生成的占位注记，请替换为真实工程经验
+  provenance:
+    how: dsl
+    by: gen_contract.py
+- id: L-005
+  type: drc-baseline
+  title: 不允许新增 DRC 违规
+  strength: hard
+  scope: project
+  anchor:
+    fingerprint:
+      kind: board
+  expect:
+    maxNewViolations: 0
+    waivers:
+    - Import Changes
+  provenance:
+    how: dsl
+    by: gen_contract.py
+waivers: []
