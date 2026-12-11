@@ -9,6 +9,9 @@
  * 仍未接入：Python 引擎（W3，经本地 HTTP）、空间类契约求值、面板数据联动。
  */
 
+import type { AnnotationProposal, PartLite } from './annotations';
+import { makeProposal } from './annotations';
+
 const PANEL_ID = 'circuit-contract-panel';
 const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
@@ -1055,5 +1058,161 @@ export async function selftest(designator?: string): Promise<any> {
 	checkContract,
 	listContracts,
 	diagnose,
+	scanAnnotations,
+	applyAnnotationProposals,
 	version: '0.2.7',
 };
+
+// ---------------------------------------------------------------------------
+// 8. 契约考古：从注记挖契约（提案不自动落库，人工确认后才写入）
+// ---------------------------------------------------------------------------
+interface ScanResult {
+	scanned: number
+	proposals: AnnotationProposal[]
+	dropped: { text: string, reason: string }[]
+}
+
+let lastScan: ScanResult | null = null;
+
+async function collectTexts(): Promise<{ page: string, primitiveId: string, text: string, x?: number, y?: number }[]> {
+	const out: { page: string, primitiveId: string, text: string, x?: number, y?: number }[] = [];
+	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+	for (const page of pages) {
+		const tab = await eda.dmt_EditorControl.openDocument(page.uuid);
+		await eda.dmt_EditorControl.activateDocument(tab);
+		await eda.dmt_EditorControl.waitForDocumentReady(tab, 15000);
+		const texts = await eda.sch_PrimitiveText.getAll();
+		for (const t of texts || []) {
+			const text = String(t.content ?? '').trim();
+			if (!text) continue;
+			out.push({ page: page.name, primitiveId: t.primitiveId, text, x: t.x, y: t.y });
+		}
+	}
+	return out;
+}
+
+function toPartLite(c: any): PartLite {
+	return {
+		designator: c.designator || '',
+		device: c.component?.name || '',
+		footprint: c.footprint?.name || '',
+		uniqueId: c.uniqueId,
+		primitiveId: c.primitiveId,
+		x: c.x,
+		y: c.y,
+	};
+}
+
+/** 扫描注记并生成提案（只读）。 */
+export async function scanAnnotations(): Promise<ScanResult> {
+	const result: ScanResult = { scanned: 0, proposals: [], dropped: [] };
+	const info = await projectInfo();
+
+	await withSchematicPage(async () => {
+		const texts = await collectTexts();
+		const comps = await eda.sch_PrimitiveComponent.getAll();
+		const parts = (comps || []).filter((c: any) => c.componentType === 'part').map(toPartLite);
+		result.scanned = texts.length;
+
+		for (const t of texts) {
+			const r = makeProposal(t.text, {
+				page: t.page, primitiveId: t.primitiveId, x: t.x, y: t.y, text: t.text,
+			}, parts);
+			if (r.proposal) result.proposals.push(r.proposal);
+			else result.dropped.push({ text: t.text.slice(0, 24), reason: r.dropped || '未命中' });
+		}
+		return undefined;
+	});
+
+	lastScan = result;
+	// 记录工程信息，供 apply 使用
+	(lastScan as any).project = info;
+	return result;
+}
+
+/** 把上一次扫描的提案写入契约（默认只写指定下标；不传则全部）。 */
+export async function applyAnnotationProposals(indices?: number[]): Promise<{ applied: number, total: number }> {
+	if (!lastScan) throw new Error('没有可用的扫描结果：请先执行「契约考古：扫描注记…」');
+	const info = await projectInfo();
+	const doc = await loadDocAsync(info.uuid, info.name);
+
+	const pick = indices && indices.length ? indices : lastScan.proposals.map((_, i) => i);
+	const stamp = Date.now().toString(36);
+	let applied = 0;
+
+	for (const idx of pick) {
+		const p = lastScan.proposals[idx];
+		if (!p) continue;
+		const id = `L-ann-${stamp}-${idx + 1}`;
+		const part = { designator: p.designator };
+		const lock: Lock = {
+			id,
+			type: p.type,
+			title: `${p.designator} · 注记挖掘`,
+			strength: 'advisory',
+			anchor: {
+				humanRef: p.designator,
+				fingerprint: {
+					kind: 'part',
+					device: (p.expect as any).device || '',
+					...((p.expect as any).footprint ? { footprint: (p.expect as any).footprint } : {}),
+				},
+			},
+			expect: p.expect,
+			provenance: {
+				how: 'annotation',
+				by: 'user',
+				at: nowIso(),
+				note: `${p.reason}｜原文：${p.source.text}｜位置：${p.source.page}/${p.source.primitiveId}`,
+			},
+		};
+		// 同位号+同类型替换，避免重复挖掘导致膨胀
+		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === part.designator && l.type === p.type));
+		doc.locks.push(lock);
+		applied++;
+	}
+
+	const ok = await saveDoc(doc);
+	if (!ok) throw new Error('保存失败：扩展存储与镜像均不可写');
+	return { applied, total: doc.locks.length };
+}
+
+/** 菜单入口：扫描 → 汇总 → 确认 → 落库 */
+export async function mineAnnotations(): Promise<void> {
+	try {
+		const res = await scanAnnotations();
+		if (!res.proposals.length) {
+			eda.sys_Dialog.showInformationMessage(
+				`扫描 ${res.scanned} 条文字，未发现可成契约的约束。\n\n`
+				+ `被忽略 ${res.dropped.length} 条（模板/标签/未命中）。`,
+				'契约考古：扫描结果',
+			);
+			return;
+		}
+
+		const lines = res.proposals.slice(0, 8).map(p =>
+			`· ${p.designator} → ${p.type}（${p.reason}，置信 ${p.confidence}）\n  原文：${p.source.text}`,
+		);
+		eda.sys_Dialog.showConfirmationMessage(
+			`扫描 ${res.scanned} 条文字，生成 ${res.proposals.length} 条提案（被忽略 ${res.dropped.length} 条）。\n\n`
+			+ lines.join('\n') + (res.proposals.length > 8 ? `\n… 共 ${res.proposals.length} 条` : '')
+			+ '\n\n提案将以 advisory 强度写入，可稍后用「管理契约」调整或删除。是否接受全部？',
+			'契约考古：确认提案',
+			'接受全部',
+			'取消',
+			async (yes: boolean) => {
+				if (!yes) return;
+				try {
+					const r = await applyAnnotationProposals();
+					eda.sys_ToastMessage.showMessage(`已写入 ${r.applied} 条契约（共 ${r.total} 条）`, 'success');
+				}
+				catch (e: any) {
+					eda.sys_ToastMessage.showMessage(`写入失败：${e?.message ?? e}`, 'error');
+				}
+			},
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`扫描失败：${err?.message ?? err}`, 'error');
+	}
+}

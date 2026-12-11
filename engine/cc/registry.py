@@ -10,7 +10,7 @@ from typing import Any, Callable, Iterable
 
 STRENGTHS = ("hard", "soft", "advisory", "attested")
 SCOPES = ("project", "board", "module", "page", "object")
-PROVENANCE_HOWS = ("selection", "nl", "dsl", "patch", "knowledge-pack")
+PROVENANCE_HOWS = ("selection", "nl", "dsl", "patch", "knowledge-pack", "annotation")
 
 
 @dataclass(frozen=True)

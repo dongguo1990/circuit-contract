@@ -17,7 +17,7 @@ from typing import Any
 from . import registry
 
 SCHEMA_ID = "circuit-contract/contract@0.3"
-TOP_KEYS = {"schema", "version", "project", "baseline", "locks", "waivers", "meta"}
+TOP_KEYS = {"schema", "version", "project", "baseline", "locks", "waivers", "meta", "updatedAt"}
 LOCK_KEYS = {
     "id", "type", "title", "strength", "scope", "enabled",
     "anchor", "expect", "provenance",

@@ -1,0 +1,141 @@
+/**
+ * 契约考古：从原理图/PCB 的文字注记里挖契约提案（纯逻辑，不依赖 eda API）。
+ *
+ * 三条硬约束（产品原则，不可破）：
+ *   1. 提案不自动落库，必须人工确认；
+ *   2. 默认 advisory；
+ *   3. 每条保留原文与位置，可回溯。
+ */
+
+export type ProposalType = 'identity' | 'presence' | 'stackup' | 'keepout' | 'decoupling' | 'note';
+
+export interface AnnotationSource {
+	page: string
+	primitiveId: string
+	x?: number
+	y?: number
+	text: string
+}
+
+export interface AnnotationProposal {
+	type: ProposalType
+	strength: 'advisory'
+	designator: string
+	how: string
+	confidence: number
+	expect: Record<string, any>
+	source: AnnotationSource
+	reason: string
+}
+
+export interface PartLite {
+	designator: string
+	device: string
+	footprint?: string
+	uniqueId?: string
+	primitiveId?: string
+	x?: number
+	y?: number
+}
+
+const NOISE = /设计流程|快捷键|顶部菜单|右键菜单|步骤|扫码|微信|联系|公众号|技术支持|电气连接/;
+
+const RULES: { type: ProposalType; re: RegExp; reason: string }[] = [
+	{ type: 'presence', re: /不可(删除|删)|必须保留/, reason: '存在性约束' },
+	{ type: 'identity', re: /(必须|不可换|不能换|指定|型号|料号|替代)/, reason: '器件同一性约束' },
+	{ type: 'identity', re: /不可(随意)?(修改|更改|改)|不能(改|动)|不要动|别动/, reason: '禁止改动的约束' },
+	{ type: 'stackup', re: /板厚|层数|四层|4\s*层|阻抗/, reason: '叠层/阻抗约束' },
+	{ type: 'keepout', re: /净空|禁布|禁放|远离|间距/, reason: '空间禁布约束' },
+	{ type: 'decoupling', re: /去耦|旁路|滤波/, reason: '去耦/滤波约束' },
+];
+
+const DESIGNATOR = /\b([URCLDQJPFXY])(\d{1,3})\b/i;
+const ALL_DESIGNATORS = /\b([URCLDQJPFXY])(\d{1,3})\b/gi;
+
+/** 返回 null 表示不是噪声；否则返回丢弃原因。 */
+export function noiseReason(text: string): string | null {
+	const t = text.trim();
+	if (!t) return '空文本';
+	if (NOISE.test(t)) return '模板/教程噪声';
+	// 多行且以 "1-" / "3、" 开头的说明段落
+	if (t.split('\n').length >= 2 && /^\s*\d+\s*[-、.]/.test(t)) return '分步说明段落';
+	// 短标签：无数字且 <= 8 字（图框标题，如 "电源输入"）
+	if (t.length <= 8 && !/\d/.test(t)) return '短标签（图框标题）';
+	if (t.length > 160) return '过长文本（说明段）';
+	return null;
+}
+
+/** 从文本推断契约类型；未命中返回 null。 */
+export function classify(text: string): { type: ProposalType; reason: string } | null {
+	for (const r of RULES) {
+		if (r.re.test(text)) return { type: r.type, reason: r.reason };
+	}
+	return null;
+}
+
+/** 从文本里找位号（取最后一个，避免 "C1 和 C2" 时误取第一个）。 */
+export function designatorIn(text: string): string | null {
+	const all = text.match(ALL_DESIGNATORS);
+	if (!all || !all.length) return null;
+	return all[all.length - 1].toUpperCase();
+}
+
+/** 位号优先；否则在半径内找最近器件。 */
+export function anchorFor(
+	text: string,
+	parts: PartLite[],
+	pos?: { x?: number, y?: number },
+	radius = 300,
+): { part: PartLite; how: string; confidence: number } | null {
+	const des = designatorIn(text);
+	if (des) {
+		const hit = parts.find(p => p.designator.toUpperCase() === des);
+		if (hit) return { part: hit, how: `designator:${des}`, confidence: 0.9 };
+	}
+	if (pos && pos.x !== undefined && pos.y !== undefined) {
+		let best: PartLite | null = null;
+		let bestD = Infinity;
+		for (const p of parts) {
+			if (p.x === undefined || p.y === undefined) continue;
+			const d = Math.hypot(p.x - pos.x, p.y - pos.y);
+			if (d < bestD) { bestD = d; best = p; }
+		}
+		if (best && bestD <= radius) {
+			return { part: best, how: `proximity:${Math.round(bestD)}`, confidence: 0.6 };
+		}
+	}
+	return null;
+}
+
+export function makeProposal(
+	text: string,
+	source: AnnotationSource,
+	parts: PartLite[],
+): { proposal?: AnnotationProposal; dropped?: string } {
+	const noise = noiseReason(text);
+	if (noise) return { dropped: noise };
+
+	const cls = classify(text);
+	if (!cls) return { dropped: '未命中约束规则' };
+
+	const anchor = anchorFor(text, parts, source);
+	if (!anchor) return { dropped: '找不到锚点对象' };
+
+	const p = anchor.part;
+	const expect: Record<string, any> = cls.type === 'identity'
+		? { device: p.device, ...(p.footprint ? { footprint: p.footprint } : {}) }
+		: { text: text.trim() };
+
+	return {
+		proposal: {
+			type: cls.type,
+			strength: 'advisory',
+			designator: p.designator,
+			how: anchor.how,
+			confidence: anchor.confidence,
+			expect,
+			source: { ...source, text: text.trim() },
+			reason: cls.reason,
+		},
+	};
+}
