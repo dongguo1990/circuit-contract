@@ -1,0 +1,9 @@
+CircuitContract (电路契约)
+Copyright 2026 CircuitContract contributors
+
+本仓库包含来自 EasyEDA Pro Extension SDK 的脚手架文件（Apache-2.0）：
+  - extension/build/, extension/config/, extension/tsconfig.json, extension/package.json
+  - extension/images/logo.png（示例图标，可在正式发布前替换）
+来源：https://github.com/easyeda/easyeda-api-sdk
+
+其余代码（engine/、schemas/、contracts/、tests/、bridge/）为本项目原创，同样以 Apache-2.0 发布。
