@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -70,6 +71,27 @@ class Resolution:
         return self.status in RESOLVED
 
 
+def normalize_device(value: Any) -> str:
+    return str(value or "").strip().lower()
+
+
+def normalize_footprint(value: Any) -> str:
+    return str(value or "").strip().lower().replace(" ", "")
+
+
+def device_equivalent(a: Any, b: Any) -> bool:
+    """型号等价：只允许"一侧带 LCSC 后缀、另一侧不带"。
+
+    NE555DR == NE555DR_C7593    （换库同名料）
+    NE555DR_C7593 != NE555DR_C7594（不同料号必须报漂移）
+    """
+    x, y = normalize_device(a), normalize_device(b)
+    if x == y:
+        return True
+    strip = lambda s: re.sub(r"_c\d+$", "", s)
+    return strip(x) == strip(y) and (x == strip(x) or y == strip(y))
+
+
 def _endpoint_set(items: Any) -> set[str]:
     out: set[str] = set()
     for item in items or []:
@@ -107,7 +129,7 @@ def snapshot_from_baseline(data: dict[str, Any]) -> Snapshot:
 def part_fingerprint_match(fp: dict[str, Any], part: Part) -> tuple[bool, float, list[str]]:
     """返回 (是否匹配, 置信度, 差异说明)。"""
     diffs: list[str] = []
-    if _norm(fp.get("device")) != _norm(part.device):
+    if not device_equivalent(fp.get("device"), part.device):
         return False, 0.0, [f"device 不同：{fp.get('device')!r} vs {part.device!r}"]
 
     score = 1.0
