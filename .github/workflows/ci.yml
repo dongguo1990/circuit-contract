@@ -30,6 +30,10 @@ jobs:
         working-directory: engine
         run: python -m cc resolve ../contracts/demo.contract.yaml ../fixtures/baseline/demo-baseline.json
 
+      - name: 判定（健康基线应 PASS）
+        working-directory: engine
+        run: python -m cc check ../contracts/demo.contract.yaml ../fixtures/baseline/demo-baseline.json
+
       - name: 列出契约类型（24 型 / MVP 12）
         working-directory: engine
         run: python -m cc types --mvp
