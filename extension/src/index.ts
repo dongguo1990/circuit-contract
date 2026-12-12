@@ -1309,9 +1309,15 @@ export async function applyAnnotationProposals(indices?: number[]): Promise<{ ap
 				note: `${p.reason}｜原文：${p.source.text}｜位置：${p.source.page}/${p.source.primitiveId}`,
 			},
 		};
-		// 同位号+同类型：若已有人工契约则不叠加；只替换旧的注记契约
+		// 同位号+同类型：若已有人工契约，则把注记原文并入它的 provenance（保留证据，不叠加）
 		const existing = doc.locks.find(l => l.anchor.humanRef === part.designator && l.type === p.type);
-		if (existing && existing.provenance.how !== 'annotation') continue;
+		if (existing && existing.provenance.how !== 'annotation') {
+			const tag = `注记：${p.source.text}`;
+			if (!String(existing.provenance.note || '').includes(tag)) {
+				existing.provenance.note = `${existing.provenance.note || ''} | ${tag}`.trim();
+			}
+			continue;
+		}
 		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === part.designator && l.type === p.type));
 		doc.locks.push(lock);
 		applied++;
