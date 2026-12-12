@@ -11,6 +11,7 @@
 
 import type { AnnotationProposal, PartLite } from './annotations';
 import { makeProposal } from './annotations';
+import type { PanelPayload } from './panel-bridge';
 
 const PANEL_ID = 'circuit-contract-panel';
 const PANEL_HTML = '/iframe/index.html';
@@ -60,7 +61,65 @@ interface PartRec {
 // ---------------------------------------------------------------------------
 // 生命周期
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// 面板通信：iframe 主动 postMessage，扩展用 event.source 回发真实契约
+// ---------------------------------------------------------------------------
+function panelPayload(doc: ContractDoc, project: string): PanelPayload {
+	const locks = doc.locks.map(l => ({
+		id: l.id,
+		type: l.type,
+		title: l.title,
+		strength: l.strength,
+		target: l.anchor.humanRef,
+		note: (l.provenance.note || '').replace(/\s*\|\s*rebaseline@\S+/g, ''),
+		how: l.provenance.how,
+		at: fmtTime(l.provenance.at),
+	}));
+	const counts = {
+		total: locks.length,
+		hard: locks.filter(l => l.strength === 'hard').length,
+		soft: locks.filter(l => l.strength === 'soft').length,
+		advisory: locks.filter(l => l.strength === 'advisory').length,
+	};
+	return { project, generatedAt: fmtTime(nowIso()), locks, counts };
+}
+
+async function replyPanel(source: any): Promise<void> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		source?.postMessage?.({ __cc: 1, type: 'data', payload: panelPayload(doc, info.name || info.uuid) }, '*');
+	}
+	catch (e: any) {
+		source?.postMessage?.({
+			__cc: 1, type: 'data',
+			payload: { project: '', generatedAt: '', locks: [], counts: { total: 0, hard: 0, soft: 0, advisory: 0 }, error: String(e?.message ?? e) },
+		}, '*');
+	}
+}
+
+function setupPanelBridge(): void {
+	const g = globalThis as any;
+	if (g.__ccBridgeReady) return;
+	g.__ccBridgeReady = true;
+	try {
+		g.addEventListener?.('message', (ev: any) => {
+			const d = ev?.data;
+			if (!d || d.__cc !== 1) return;
+			if (d.type === 'hello') {
+				void eda.sys_Storage.setExtensionUserConfig('cc:panel:hello', JSON.stringify({ at: Date.now() })).catch(() => undefined);
+				void replyPanel(ev.source);
+			}
+			else if (d.type === 'request') {
+				void replyPanel(ev.source);
+			}
+		});
+	}
+	catch { /* 非浏览器环境忽略 */ }
+}
+
 export function activate(status?: string, arg?: string): void {
+	setupPanelBridge();
 	// eslint-disable-next-line no-console
 	console.log('[circuit-contract] activated', status, arg);
 }
@@ -1367,3 +1426,6 @@ export async function mineAnnotations(): Promise<void> {
 		eda.sys_ToastMessage.showMessage(`扫描失败：${err?.message ?? err}`, 'error');
 	}
 }
+
+// 模块加载即注册面板桥（不依赖 activate 是否被调用）
+setupPanelBridge();

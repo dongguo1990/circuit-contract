@@ -1,217 +1,221 @@
 {
-	"name": "circuit-contract",
-	"uuid": "c7a1e5f2b9d34a6e8f0b1c2d3e4f5a6b",
-	"displayName": "电路契约 CircuitContract",
-	"description": "把设计意图变成可执行契约：改版后判定有没有改坏、坏在哪。",
-	"version": "0.3.4",
-	"publisher": "",
-	"engines": {
-		"eda": "^3.2.0"
-	},
-	"license": "Apache-2.0",
-	"repository": {
-		"type": "extension-store",
-		"url": ""
-	},
-	"categories": "Other",
-	"keywords": [
-		"Contract",
-		"Review",
-		"DesignRule",
-		"AI"
-	],
-	"images": {
-		"logo": "./images/logo.png"
-	},
-	"homepage": "",
-	"bugs": "",
-	"activationEvents": {},
-	"entry": "./dist/index",
-	"dependentExtensions": {},
-	"headerMenus": {
-		"home": [
-			{
-				"id": "ccHome",
-				"title": "电路契约",
-				"menuItems": [
-					{
-						"id": "homeList",
-						"title": "契约详情…",
-						"registerFn": "listContracts"
-					},
-					{
-						"id": "homeManage",
-						"title": "管理契约…（查看/修改/删除）",
-						"registerFn": "manageContracts"
-					},
-					{
-						"id": "homeMine",
-						"title": "契约考古：扫描注记…",
-						"registerFn": "mineAnnotations"
-					},
-					{
-						"id": "homeCheck",
-						"title": "检查契约",
-						"registerFn": "checkContract"
-					},
-					{
-						"id": "homeExport",
-						"title": "导出契约到文件…",
-						"registerFn": "exportContracts"
-					},
-					{
-						"id": "homeImport",
-						"title": "从文件导入契约…",
-						"registerFn": "importContracts"
-					},
-					{
-						"id": "homePanel",
-						"title": "打开契约面板…",
-						"registerFn": "openPanel"
-					},
-					{
-						"id": "homeDiag",
-						"title": "自检（诊断）…",
-						"registerFn": "diagnose"
-					},
-					{
-						"id": "homeAbout",
-						"title": "关于",
-						"registerFn": "about"
-					},
-					{
-						"id": "setProjDir",
-						"title": "设置工程目录…（写入 .cc/contracts.json）",
-						"registerFn": "setProjectFolder"
-					}
-				]
-			}
-		],
-		"sch": [
-			{
-				"id": "ccSch",
-				"title": "电路契约",
-				"menuItems": [
-					{
-						"id": "schLockQuick",
-						"title": "一键锁定（同一性）",
-						"registerFn": "lockSelectionQuick"
-					},
-					{
-						"id": "schLockReason",
-						"title": "锁定并填写理由…",
-						"registerFn": "lockSelectionWithReason"
-					},
-					{
-						"id": "schLockType",
-						"title": "锁定并选择类型…",
-						"registerFn": "lockSelectionWithType"
-					},
-					{
-						"id": "schMine",
-						"title": "契约考古：扫描注记…",
-						"registerFn": "mineAnnotations"
-					},
-					{
-						"id": "setProjDir",
-						"title": "设置工程目录…（写入 .cc/contracts.json）",
-						"registerFn": "setProjectFolder"
-					},
-					{
-						"id": "schManage",
-						"title": "管理契约…（查看/修改/删除）",
-						"registerFn": "manageContracts"
-					},
-					{
-						"id": "schRebase",
-						"title": "用当前状态更新契约基线…",
-						"registerFn": "rebaseline"
-					},
-					{
-						"id": "schList",
-						"title": "契约详情…",
-						"registerFn": "listContracts"
-					},
-					{
-						"id": "schCheck",
-						"title": "检查契约",
-						"registerFn": "checkContract"
-					},
-					{
-						"id": "schExport",
-						"title": "导出契约到文件…",
-						"registerFn": "exportContracts"
-					},
-					{
-						"id": "schImport",
-						"title": "从文件导入契约…",
-						"registerFn": "importContracts"
-					},
-					{
-						"id": "schPanel",
-						"title": "打开契约面板…",
-						"registerFn": "openPanel"
-					}
-				]
-			}
-		],
-		"pcb": [
-			{
-				"id": "ccPcb",
-				"title": "电路契约",
-				"menuItems": [
-					{
-						"id": "pcbLockQuick",
-						"title": "一键锁定（同一性）",
-						"registerFn": "lockSelectionQuick"
-					},
-					{
-						"id": "pcbLockReason",
-						"title": "锁定并填写理由…",
-						"registerFn": "lockSelectionWithReason"
-					},
-					{
-						"id": "pcbLockType",
-						"title": "锁定并选择类型…",
-						"registerFn": "lockSelectionWithType"
-					},
-					{
-						"id": "pcbManage",
-						"title": "管理契约…（查看/修改/删除）",
-						"registerFn": "manageContracts"
-					},
-					{
-						"id": "pcbRebase",
-						"title": "用当前状态更新契约基线…",
-						"registerFn": "rebaseline"
-					},
-					{
-						"id": "pcbList",
-						"title": "契约详情…",
-						"registerFn": "listContracts"
-					},
-					{
-						"id": "pcbCheck",
-						"title": "检查契约",
-						"registerFn": "checkContract"
-					},
-					{
-						"id": "pcbExport",
-						"title": "导出契约到文件…",
-						"registerFn": "exportContracts"
-					},
-					{
-						"id": "pcbImport",
-						"title": "从文件导入契约…",
-						"registerFn": "importContracts"
-					},
-					{
-						"id": "pcbPanel",
-						"title": "打开契约面板…",
-						"registerFn": "openPanel"
-					}
-				]
-			}
-		]
-	}
+    "name":  "circuit-contract",
+    "uuid":  "c7a1e5f2b9d34a6e8f0b1c2d3e4f5a6b",
+    "displayName":  "电路契约 CircuitContract",
+    "description":  "把设计意图变成可执行契约：改版后判定有没有改坏、坏在哪。",
+    "version":  "0.3.5",
+    "publisher":  "",
+    "engines":  {
+                    "eda":  "^3.2.0"
+                },
+    "license":  "Apache-2.0",
+    "repository":  {
+                       "type":  "extension-store",
+                       "url":  ""
+                   },
+    "categories":  "Other",
+    "keywords":  [
+                     "Contract",
+                     "Review",
+                     "DesignRule",
+                     "AI"
+                 ],
+    "images":  {
+                   "logo":  "./images/logo.png"
+               },
+    "homepage":  "",
+    "bugs":  "",
+    "activationEvents":  {
+
+                         },
+    "entry":  "./dist/index",
+    "dependentExtensions":  {
+
+                            },
+    "headerMenus":  {
+                        "home":  [
+                                     {
+                                         "id":  "ccHome",
+                                         "title":  "电路契约",
+                                         "menuItems":  [
+                                                           {
+                                                               "id":  "homeList",
+                                                               "title":  "契约详情…",
+                                                               "registerFn":  "listContracts"
+                                                           },
+                                                           {
+                                                               "id":  "homeManage",
+                                                               "title":  "管理契约…（查看/修改/删除）",
+                                                               "registerFn":  "manageContracts"
+                                                           },
+                                                           {
+                                                               "id":  "homeMine",
+                                                               "title":  "契约考古：扫描注记…",
+                                                               "registerFn":  "mineAnnotations"
+                                                           },
+                                                           {
+                                                               "id":  "homeCheck",
+                                                               "title":  "检查契约",
+                                                               "registerFn":  "checkContract"
+                                                           },
+                                                           {
+                                                               "id":  "homeExport",
+                                                               "title":  "导出契约到文件…",
+                                                               "registerFn":  "exportContracts"
+                                                           },
+                                                           {
+                                                               "id":  "homeImport",
+                                                               "title":  "从文件导入契约…",
+                                                               "registerFn":  "importContracts"
+                                                           },
+                                                           {
+                                                               "id":  "homePanel",
+                                                               "title":  "打开契约面板…",
+                                                               "registerFn":  "openPanel"
+                                                           },
+                                                           {
+                                                               "id":  "homeDiag",
+                                                               "title":  "自检（诊断）…",
+                                                               "registerFn":  "diagnose"
+                                                           },
+                                                           {
+                                                               "id":  "homeAbout",
+                                                               "title":  "关于",
+                                                               "registerFn":  "about"
+                                                           },
+                                                           {
+                                                               "id":  "setProjDir",
+                                                               "title":  "设置工程目录…（写入 .cc/contracts.json）",
+                                                               "registerFn":  "setProjectFolder"
+                                                           }
+                                                       ]
+                                     }
+                                 ],
+                        "sch":  [
+                                    {
+                                        "id":  "ccSch",
+                                        "title":  "电路契约",
+                                        "menuItems":  [
+                                                          {
+                                                              "id":  "schLockQuick",
+                                                              "title":  "一键锁定（同一性）",
+                                                              "registerFn":  "lockSelectionQuick"
+                                                          },
+                                                          {
+                                                              "id":  "schLockReason",
+                                                              "title":  "锁定并填写理由…",
+                                                              "registerFn":  "lockSelectionWithReason"
+                                                          },
+                                                          {
+                                                              "id":  "schLockType",
+                                                              "title":  "锁定并选择类型…",
+                                                              "registerFn":  "lockSelectionWithType"
+                                                          },
+                                                          {
+                                                              "id":  "schMine",
+                                                              "title":  "契约考古：扫描注记…",
+                                                              "registerFn":  "mineAnnotations"
+                                                          },
+                                                          {
+                                                              "id":  "setProjDir",
+                                                              "title":  "设置工程目录…（写入 .cc/contracts.json）",
+                                                              "registerFn":  "setProjectFolder"
+                                                          },
+                                                          {
+                                                              "id":  "schManage",
+                                                              "title":  "管理契约…（查看/修改/删除）",
+                                                              "registerFn":  "manageContracts"
+                                                          },
+                                                          {
+                                                              "id":  "schRebase",
+                                                              "title":  "用当前状态更新契约基线…",
+                                                              "registerFn":  "rebaseline"
+                                                          },
+                                                          {
+                                                              "id":  "schList",
+                                                              "title":  "契约详情…",
+                                                              "registerFn":  "listContracts"
+                                                          },
+                                                          {
+                                                              "id":  "schCheck",
+                                                              "title":  "检查契约",
+                                                              "registerFn":  "checkContract"
+                                                          },
+                                                          {
+                                                              "id":  "schExport",
+                                                              "title":  "导出契约到文件…",
+                                                              "registerFn":  "exportContracts"
+                                                          },
+                                                          {
+                                                              "id":  "schImport",
+                                                              "title":  "从文件导入契约…",
+                                                              "registerFn":  "importContracts"
+                                                          },
+                                                          {
+                                                              "id":  "schPanel",
+                                                              "title":  "打开契约面板…",
+                                                              "registerFn":  "openPanel"
+                                                          }
+                                                      ]
+                                    }
+                                ],
+                        "pcb":  [
+                                    {
+                                        "id":  "ccPcb",
+                                        "title":  "电路契约",
+                                        "menuItems":  [
+                                                          {
+                                                              "id":  "pcbLockQuick",
+                                                              "title":  "一键锁定（同一性）",
+                                                              "registerFn":  "lockSelectionQuick"
+                                                          },
+                                                          {
+                                                              "id":  "pcbLockReason",
+                                                              "title":  "锁定并填写理由…",
+                                                              "registerFn":  "lockSelectionWithReason"
+                                                          },
+                                                          {
+                                                              "id":  "pcbLockType",
+                                                              "title":  "锁定并选择类型…",
+                                                              "registerFn":  "lockSelectionWithType"
+                                                          },
+                                                          {
+                                                              "id":  "pcbManage",
+                                                              "title":  "管理契约…（查看/修改/删除）",
+                                                              "registerFn":  "manageContracts"
+                                                          },
+                                                          {
+                                                              "id":  "pcbRebase",
+                                                              "title":  "用当前状态更新契约基线…",
+                                                              "registerFn":  "rebaseline"
+                                                          },
+                                                          {
+                                                              "id":  "pcbList",
+                                                              "title":  "契约详情…",
+                                                              "registerFn":  "listContracts"
+                                                          },
+                                                          {
+                                                              "id":  "pcbCheck",
+                                                              "title":  "检查契约",
+                                                              "registerFn":  "checkContract"
+                                                          },
+                                                          {
+                                                              "id":  "pcbExport",
+                                                              "title":  "导出契约到文件…",
+                                                              "registerFn":  "exportContracts"
+                                                          },
+                                                          {
+                                                              "id":  "pcbImport",
+                                                              "title":  "从文件导入契约…",
+                                                              "registerFn":  "importContracts"
+                                                          },
+                                                          {
+                                                              "id":  "pcbPanel",
+                                                              "title":  "打开契约面板…",
+                                                              "registerFn":  "openPanel"
+                                                          }
+                                                      ]
+                                    }
+                                ]
+                    }
 }

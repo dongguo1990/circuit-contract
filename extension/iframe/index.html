@@ -10,43 +10,38 @@
     --dim: #9aa0a6; --accent: #4c9ffe; --ok: #48b881; --warn: #d9a441; --fail: #e05c5c;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif;
-    height: 100vh; display: flex; flex-direction: column;
-  }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif; height: 100vh; display: flex; flex-direction: column; }
   header { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
   header h1 { font-size: 14px; margin: 0; font-weight: 600; }
   .tag { font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
+  .tag.ok { color: var(--ok); border-color: var(--ok); }
   nav { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
-  nav button {
-    background: none; border: none; color: var(--dim); padding: 7px 12px; cursor: pointer;
-    border-bottom: 2px solid transparent; font-size: 13px;
-  }
+  nav button { background: none; border: none; color: var(--dim); padding: 7px 12px; cursor: pointer; border-bottom: 2px solid transparent; font-size: 13px; }
   nav button.active { color: var(--fg); border-bottom-color: var(--accent); }
   main { flex: 1; overflow: auto; padding: 14px; }
   section { display: none; }
   section.active { display: block; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 12.5px; vertical-align: top; }
   th { color: var(--dim); font-weight: 500; }
-  .badge { font-size: 11px; padding: 1px 7px; border-radius: 8px; border: 1px solid; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 8px; border: 1px solid; white-space: nowrap; }
   .hard { color: var(--fail); border-color: var(--fail); }
   .soft { color: var(--warn); border-color: var(--warn); }
   .adv { color: var(--dim); border-color: var(--line); }
   .empty { color: var(--dim); text-align: center; padding: 36px 0; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
-  .card h3 { margin: 0 0 8px; font-size: 13px; }
   .row { display: flex; justify-content: space-between; padding: 5px 0; color: var(--dim); }
   .row b { color: var(--fg); font-weight: 500; }
   footer { padding: 8px 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11.5px; }
   code { background: #2b2f35; padding: 1px 5px; border-radius: 4px; }
+  .note { color: var(--dim); font-size: 11.5px; }
 </style>
 </head>
 <body>
   <header>
     <h1>CircuitContract · 电路契约</h1>
-    <span class="tag">W2 闭环</span>
-    <span class="tag">契约 5 · 违规 0</span>
+    <span class="tag" id="connTag">连接中…</span>
+    <span class="tag" id="countTag">—</span>
   </header>
 
   <nav>
@@ -59,50 +54,101 @@
   <main>
     <section id="locks" class="active">
       <table>
-        <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>状态</th></tr></thead>
-        <tbody>
-          <tr><td>L-001</td><td>空间锚定</td><td>DC1</td><td><span class="badge hard">hard</span></td><td>active</td></tr>
-          <tr><td>L-002</td><td>网络拓扑</td><td>VCC</td><td><span class="badge hard">hard</span></td><td>active</td></tr>
-          <tr><td>L-003</td><td>去耦</td><td>VCC</td><td><span class="badge soft">soft</span></td><td>active</td></tr>
-          <tr><td>L-004</td><td>设计注记</td><td>R2</td><td><span class="badge adv">advisory</span></td><td>active</td></tr>
-          <tr><td>L-005</td><td>DRC 基线</td><td>整板</td><td><span class="badge hard">hard</span></td><td>active</td></tr>
+        <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th></tr></thead>
+        <tbody id="lockRows">
+          <tr><td colspan="6" class="empty">等待扩展回传数据…</td></tr>
         </tbody>
       </table>
-      <p class="empty">以上为示例行。真实契约由「锁定选中对象」创建，存在扩展配置里；面板数据联动在 W3 接入引擎后打开。</p>
     </section>
 
     <section id="review">
       <div class="card">
-        <h3>本次变更</h3>
-        <div class="row"><span>新增/删除器件</span><b>0 / 0</b></div>
-        <div class="row"><span>网络拓扑变更</span><b>0</b></div>
-        <div class="row"><span>新增 DRC 违规</span><b>0</b></div>
-        <div class="row"><span>未解析锚点</span><b>0</b></div>
+        <h3 style="margin:0 0 8px;font-size:13px">变更审阅</h3>
+        <div class="row"><span>状态</span><b>W3 接入引擎后开放</b></div>
+        <div class="row"><span>用途</span><b>违规列表 + 点击定位 + 修复建议</b></div>
       </div>
-      <p class="empty">W3 接入判定引擎后，这里显示违规列表；点击任一条应跳转到画布并高亮对象。</p>
+      <p class="empty">当前面板只读展示契约；判定仍走菜单「检查契约」。</p>
     </section>
 
     <section id="approve">
       <div class="card">
-        <h3>基线时间线</h3>
-        <div class="row"><span>b-2026-12-06</span><b>由 user 批准 · 5 条契约</b></div>
+        <h3 style="margin:0 0 8px;font-size:13px">审批</h3>
+        <div class="row"><span>基线更新</span><b>菜单「用当前状态更新契约基线」</b></div>
+        <div class="row"><span>记录</span><b>provenance.note 追加 promoted@时间</b></div>
       </div>
-      <p class="empty">批准动作必须记录"谁、何时、为什么"，且 Agent 无权自行批准。</p>
+      <p class="empty">W3 起在面板内完成审批时间线。</p>
     </section>
 
     <section id="knowledge">
       <div class="card">
-        <h3>已启用知识包</h3>
-        <div class="row"><span>kp/power/ldo@1.0.0</span><b>advisory</b></div>
-        <div class="row"><span>kp/reset/basic@1.0.0</span><b>advisory</b></div>
+        <h3 style="margin:0 0 8px;font-size:13px">知识包</h3>
+        <div class="row"><span>状态</span><b>设计中</b></div>
+        <div class="row"><span>首批</span><b>电源 / 复位 / 时钟 / 接口 / 结构</b></div>
       </div>
-      <p class="empty">知识包默认 advisory，用户可逐条提升为 soft/hard，提升动作留痕。</p>
+      <p class="empty">知识包默认 advisory，逐条可升级。</p>
     </section>
   </main>
 
-  <footer>数据来源：扩展命令空间 · 契约存于扩展配置 · 引擎经本地 HTTP 接入（W3）</footer>
+  <footer id="footer">数据来源：扩展实时回传（postMessage）</footer>
 
   <script>
+    const connTag = document.getElementById('connTag');
+    const countTag = document.getElementById('countTag');
+    const rows = document.getElementById('lockRows');
+    const footer = document.getElementById('footer');
+    let gotData = false;
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    }
+
+    function render(payload) {
+      gotData = true;
+      const locks = payload.locks || [];
+      const c = payload.counts || { total: 0, hard: 0, soft: 0, advisory: 0 };
+      connTag.textContent = payload.error ? '未连接' : '已连接';
+      connTag.className = 'tag ' + (payload.error ? '' : 'ok');
+      countTag.textContent = '契约 ' + c.total + ' · hard ' + c.hard + ' · soft ' + c.soft + ' · advisory ' + c.advisory;
+
+      if (!locks.length) {
+        rows.innerHTML = '<tr><td colspan="6" class="empty">当前工程还没有契约：回到编辑器用「一键锁定」或「契约考古：扫描注记」创建</td></tr>';
+      } else {
+        rows.innerHTML = locks.map(l => {
+          const cls = l.strength === 'hard' ? 'hard' : (l.strength === 'soft' ? 'soft' : 'adv');
+          return '<tr>'
+            + '<td><code>' + esc(l.id) + '</code></td>'
+            + '<td>' + esc(l.type) + '</td>'
+            + '<td>' + esc(l.target || '') + '</td>'
+            + '<td><span class="badge ' + cls + '">' + esc(l.strength) + '</span></td>'
+            + '<td>' + esc(l.how || '') + '</td>'
+            + '<td class="note">' + esc((l.note || '').slice(0, 120)) + '</td>'
+            + '</tr>';
+        }).join('');
+      }
+      footer.textContent = '工程：' + (payload.project || '(未命名)') + ' · 生成于 ' + (payload.generatedAt || '') + ' · 共 ' + c.total + ' 条';
+    }
+
+    window.addEventListener('message', ev => {
+      const d = ev.data;
+      if (!d || d.__cc !== 1) return;
+      if (d.type === 'data') render(d.payload || {});
+    });
+
+    // 握手：告诉扩展"我准备好了"
+    function hello() {
+      try { parent.postMessage({ __cc: 1, type: 'hello' }, '*'); } catch (e) {}
+    }
+    hello();
+    setTimeout(hello, 200);
+    setTimeout(() => {
+      if (!gotData) {
+        connTag.textContent = '未连接（显示为空）';
+        connTag.className = 'tag';
+        rows.innerHTML = '<tr><td colspan="6" class="empty">没有收到扩展回传的数据。<br/>请确认扩展已启用，并重新打开本面板。</td></tr>';
+        footer.textContent = '如持续无数据：关闭面板 → 菜单重新打开';
+      }
+    }, 2500);
+
     document.querySelectorAll('nav button').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
