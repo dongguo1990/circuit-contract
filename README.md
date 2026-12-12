@@ -6,7 +6,7 @@
 > 给 AI 与人类的每一次改板，装一个**刹车 + 行车记录仪**。
 > 把"这块板哪些东西不能动"变成**可执行、可版本化、可审批**的契约；改动之后自动回答：**有没有改坏、坏在哪、怎么修**。
 
-[![status](https://img.shields.io/badge/status-W2%20closed--loop-blue)]() [![unit](https://img.shields.io/badge/unit%20tests-59%20passed-green)]() [![cli](https://img.shields.io/badge/cli%20cases-4%20passed-green)]() [![schema](https://img.shields.io/badge/contract-0.3-orange)]()
+[![engine-tests](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml) [![status](https://img.shields.io/badge/status-W2%20closed--loop-blue)]() [![unit](https://img.shields.io/badge/unit%20tests-59%20passed-green)]() [![cli](https://img.shields.io/badge/cli%20cases-4%20passed-green)]() [![schema](https://img.shields.io/badge/contract-0.3-orange)]()
 
 **参赛**：嘉立创EDA「AI 驱动硬件开发工具生态热身赛」· AI Agent 赛道 ｜ **许可证**：Apache-2.0
 
