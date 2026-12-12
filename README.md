@@ -258,7 +258,7 @@ circuit-contract/
 
 ---
 
-## 11. 现在能跑什么（W1 已实现）
+## 11. 现在能跑什么
 
 ### 11.1 引擎
 
@@ -376,6 +376,62 @@ npm install && npm run build     # 官方 SDK 流程
 - 知识包内容需谨慎：默认 advisory、标注出处、可禁用。
 
 ---
+
+
+## 15. 提交要求对照（赛事）
+
+> 依据：[活动页「作品提交要求」](https://oshwhub.com/activities/ai-hardware-tool-ecosystem)
+
+| 要求 | 我们的应答 | 位置 |
+|---|---|---|
+| 统一参赛话题（必填） | `#嘉立创EDA AI生态热身赛` | 本文件顶部、视频简介 |
+| 中文 README | 本文件 | `README.md` |
+| 目标验收表 | 指标 / 方法 / 实测值 / 状态，含"未达成"项 | [docs/验收表.md](docs/验收表.md) |
+| GitHub 公开仓库 + 连续 commit | 按主题分批提交，非一次性上传 | `git log` |
+| ≥3 个可运行测试案例 | 4 个现场用例 + 59 个引擎单测 | `tests/cli/`、`engine/tests/` |
+| README 写明安装步骤 / 运行命令 / 预期结果 | 见下表与「快速开始」 | 本文件 |
+| 演示视频（场景/操作/完成情况） | 脚本已定，待录制 | [docs/演示脚本.md](docs/演示脚本.md) |
+
+### 15.1 安装步骤
+
+```bash
+# 引擎（离线可跑）
+cd engine && python -m pip install pyyaml
+
+# 扩展（二选一）
+cd extension && npm install && npm run build     # 官方 SDK
+cd build-tools && npm install && node build.mjs  # 最小构建（只依赖 esbuild）
+```
+
+客户端导入：**高级 → 扩展管理器 → 导入** → 选 `build/dist/circuit-contract_v0.3.0.eext`。
+
+### 15.2 测试案例与预期结果
+
+运行全部现场用例（需客户端打开工程、扩展已导入）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/cli/run.ps1 -Designator U4
+```
+
+| 案例 | 验证什么 | 预期结果 |
+|---|---|---|
+| `01_selftest.js` | 建契约 → 写镜像 → 判定 | `locks=1`、`mirror.exists=true`、`pass=1 fail=0` |
+| `02_restore.js` | 删除扩展配置 → 从镜像恢复 | `beforeLocks=1 → afterDelete=0 → restored=1`，且配置被回写 |
+| `03_negative.js` | 注入指向不存在器件的契约 | 判定 `MISSING`，`fail>=1`，自动清理 |
+| `04_regress.js` | 文档激活 / 器件 / 网表 / PCB DRC | `comps=58`、`netlist=33/16 nets`、`drc state=failed` |
+
+离线引擎（不需要客户端）：
+
+```bash
+cd engine
+python -m unittest discover -s tests -t .    # 预期：Ran 59 tests, OK
+python -m cc check ../contracts/demo.contract.yaml ../fixtures/baseline/demo-baseline.json
+# 预期：PASS 4 / SKIP 1，退出码 0
+```
+
+### 15.3 开发记录说明
+
+仓库从 2026-12-11 起按主题分批提交（engine → extension → tests → docs → ci），每个提交对应一块可运行能力，不做"最后一次性上传"。
 
 ## 快速开始
 
