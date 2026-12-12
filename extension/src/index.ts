@@ -86,6 +86,14 @@ export async function openPanel(): Promise<void> {
 // ---------------------------------------------------------------------------
 // 工具
 // ---------------------------------------------------------------------------
+function fmtTime(iso?: string): string {
+	if (!iso) return '';
+	const d = new Date(iso);
+	if (isNaN(d.getTime())) return iso;
+	const p = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
 function nowIso(): string {
 	return new Date().toISOString();
 }
@@ -634,7 +642,23 @@ async function commitLocks(
 			provenance: { how: 'selection', by: 'user', at: nowIso(), note: reason || '' },
 		};
 
-		// 同一个位号 + 同类型只保留最新一条，避免"越锁越多、旧的永远 FAIL"
+		// 同一 位号+类型 的处理：
+		//  - 已有「注记挖掘」来的契约 → 就地升级（保留原文与出处），不另起一条、更不删除
+		//  - 否则替换同源旧契约，避免"越锁越多"
+		const same = doc.locks.filter(l => l.anchor.humanRef === p.designator && l.type === type);
+		const fromNote = same.find(l => l.provenance.how === 'annotation');
+		if (fromNote) {
+			const stampNow = nowIso();
+			fromNote.strength = lock.strength;
+			fromNote.expect = lock.expect;
+			fromNote.anchor = lock.anchor;
+			fromNote.provenance = {
+				...fromNote.provenance,
+				at: stampNow,
+				note: `${fromNote.provenance.note ?? ''} | promoted@${stampNow}`.trim(),
+			};
+			continue;
+		}
 		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === p.designator && l.type === type));
 		doc.locks.push(lock);
 	}
@@ -670,7 +694,7 @@ export async function listContracts(): Promise<void> {
 			`${i + 1}) ${l.id}  [${l.strength}]  ${l.type}\n`
 			+ `   目标：${l.anchor.humanRef ?? '(无)'}\n`
 			+ `   理由：${(l.provenance.note || '（未填写）').replace(/\s*\|\s*rebaseline@\S+/g, '')}\n`
-			+ `   创建：${(l.provenance.at ?? '').slice(0, 19).replace('T', ' ')}  来源：${l.provenance.how}`,
+			+ `   创建：${fmtTime(l.provenance.at)}  来源：${l.provenance.how}`,
 		);
 
 		eda.sys_Dialog.showInformationMessage(
@@ -697,7 +721,7 @@ function lockDetail(lock: Lock): string {
 		: fp.kind === 'net' ? `网络 ${lock.anchor.humanRef ?? ''}（${(fp.endpoints || []).length} 个端点）` : '整板';
 	return `目标：${lock.anchor.humanRef ?? '(无)'}\n指纹：${desc}\n类型：${lock.type}（强度 ${lock.strength}）\n`
 		+ `理由：${(lock.provenance.note || '（未填写）').replace(/\s*\|\s*rebaseline@\S+/g, '')}\n`
-		+ `创建：${(lock.provenance.at ?? '').slice(0, 19).replace('T', ' ')}  来源：${lock.provenance.how}`;
+		+ `创建：${fmtTime(lock.provenance.at)}  来源：${lock.provenance.how}`;
 }
 
 async function saveAndToast(doc: ContractDoc, message: string): Promise<void> {
@@ -1166,6 +1190,7 @@ export async function selftest(designator?: string): Promise<any> {
 
 /** 供 CLI 自测调用：把关键函数挂到 globalThis（仅本扩展上下文可见）。 */
 (globalThis as any).__cc = {
+	lockSelectionQuick,
 	selftest,
 	loadDocAsync,
 	saveDoc,
@@ -1284,7 +1309,9 @@ export async function applyAnnotationProposals(indices?: number[]): Promise<{ ap
 				note: `${p.reason}｜原文：${p.source.text}｜位置：${p.source.page}/${p.source.primitiveId}`,
 			},
 		};
-		// 同位号+同类型替换，避免重复挖掘导致膨胀
+		// 同位号+同类型：若已有人工契约则不叠加；只替换旧的注记契约
+		const existing = doc.locks.find(l => l.anchor.humanRef === part.designator && l.type === p.type);
+		if (existing && existing.provenance.how !== 'annotation') continue;
 		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === part.designator && l.type === p.type));
 		doc.locks.push(lock);
 		applied++;
