@@ -93,9 +93,9 @@ function norm(s: any): string {
 	return String(s ?? '').trim().toLowerCase();
 }
 
-async function projectInfo(): Promise<{ uuid: string; name: string }> {
+async function projectInfo(): Promise<{ uuid: string; name: string; linkName: string }> {
 	const p = await eda.dmt_Project.getCurrentProjectInfo();
-	return { uuid: p?.uuid ?? 'unknown', name: p?.friendlyName ?? '' };
+	return { uuid: p?.uuid ?? 'unknown', name: p?.friendlyName ?? '', linkName: (p as any)?.name ?? '' };
 }
 
 function storageKey(uuid: string): string {
@@ -193,6 +193,53 @@ async function loadMirror(uuid: string, name: string): Promise<ContractDoc | nul
 	}
 }
 
+/** 找工程目录：本地 .eprj3 工程才有；云端工程返回空串。 */
+async function projectFolder(): Promise<string> {
+	try {
+		const info = await projectInfo();
+		const roots: any = await eda.sys_FileSystem.getProjectsPaths();
+		const names = [info.linkName, info.name].filter(Boolean) as string[];
+		for (const root of (roots || [])) {
+			for (const n of names) {
+				const dir = `${String(root).replace(/\\/g, '/')}/${n}/`;
+				try {
+					if (await eda.sys_FileSystem.existsPathInFileSystem(dir)) return dir;
+				}
+				catch { /* 该路径不可读，继续 */ }
+			}
+		}
+	}
+	catch { /* 云端工程或接口不可用 */ }
+	return '';
+}
+
+/** 读工程内 .cc/contracts.json（存在才返回）。 */
+async function loadProjectFile(uuid: string, name: string): Promise<ContractDoc | null> {
+	const dir = await projectFolder();
+	if (!dir) return null;
+	try {
+		const file = await eda.sys_FileSystem.readFileFromFileSystem(`${dir}.cc/contracts.json`);
+		if (!file) return null;
+		const doc = JSON.parse(await file.text());
+		if (!isContractDoc(doc)) return null;
+		doc.project = { uuid, name: name || doc.project?.name || '' };
+		return doc;
+	}
+	catch { return null; }
+}
+
+/** 写工程内 .cc/contracts.json；没有工程目录则跳过。 */
+async function saveProjectFile(doc: ContractDoc): Promise<boolean> {
+	const dir = await projectFolder();
+	if (!dir) return false;
+	try {
+		await eda.sys_FileSystem.createDirectoryInFileSystem(`${dir}.cc/`);
+		const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+		return await eda.sys_FileSystem.saveFileToFileSystem(`${dir}.cc/`, blob, 'contracts.json');
+	}
+	catch { return false; }
+}
+
 async function saveDoc(doc: ContractDoc): Promise<boolean> {
 	doc.updatedAt = nowIso();
 	let ok = false;
@@ -202,13 +249,21 @@ async function saveDoc(doc: ContractDoc): Promise<boolean> {
 	catch { ok = false; }
 	// 无论配置是否成功，都写镜像；镜像成功即视为持久化成功
 	const mirrored = await saveMirror(doc);
-	return ok || mirrored;
+	const inProject = await saveProjectFile(doc);
+	return ok || mirrored || inProject;
 }
 
 /** 先读扩展配置；读不到再读文档目录镜像（跨版本/重装可恢复）。 */
 async function loadDocAsync(uuid: string, name: string): Promise<ContractDoc> {
 	const live = loadDoc(uuid, name);
 	if (live.locks.length) return live;
+
+	const inProject = await loadProjectFile(uuid, name);
+	if (inProject) {
+		void eda.sys_Storage.setExtensionUserConfig(storageKey(uuid), inProject).catch(() => undefined);
+		return inProject;
+	}
+
 	const mirror = await loadMirror(uuid, name);
 	if (mirror) {
 		// 顺手回写配置，下次更快
@@ -749,9 +804,11 @@ export async function checkContract(): Promise<void> {
 		const snapshot = await withSchematicPage(async () => readParts());
 
 		let pass = 0;
+		let warn = 0;
 		let fail = 0;
 		let unresolved = 0;
 		const failures: string[] = [];
+		const warnings: string[] = [];
 
 		for (const lock of doc.locks) {
 			if ((lock as any).enabled === false) continue;
@@ -764,9 +821,15 @@ export async function checkContract(): Promise<void> {
 					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 锚点未解析（${r.status}）`);
 					continue;
 				}
-				if (r.drift && lock.strength !== 'advisory') {
-					fail++;
-					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 指纹漂移（${r.detail ?? '型号/封装已变'}）`);
+				if (r.drift) {
+					if (lock.strength === 'advisory') {
+						warn++;
+						warnings.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 指纹漂移（advisory，仅提示）：${r.detail ?? '型号/封装已变'}`);
+					}
+					else {
+						fail++;
+						failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 指纹漂移（${r.detail ?? '型号/封装已变'}）`);
+					}
 					continue;
 				}
 				pass++;
@@ -779,8 +842,14 @@ export async function checkContract(): Promise<void> {
 					continue;
 				}
 				if (r.drift) {
-					fail++;
-					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 端点集合已变`);
+					if (lock.strength === 'advisory') {
+						warn++;
+						warnings.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 端点集合已变（advisory，仅提示）`);
+					}
+					else {
+						fail++;
+						failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 端点集合已变`);
+					}
 					continue;
 				}
 				pass++;
@@ -797,13 +866,14 @@ export async function checkContract(): Promise<void> {
 		}
 		const dupGroups = [...pairs.values()].filter(n => n > 1).length;
 
-		const head = `PASS ${pass} / FAIL ${fail} / 未解析 ${unresolved}（共 ${doc.locks.length} 条）`;
-		if (fail || unresolved) {
+		const head = `PASS ${pass} / WARN ${warn} / FAIL ${fail} / 未解析 ${unresolved}（共 ${doc.locks.length} 条）`;
+		if (fail || unresolved || warn) {
 			const tail: string[] = [];
 			if (unresolved) tail.push('未解析必须按 INCOMPLETE 处理，不得当作 PASS。');
 			if (dupGroups) tail.push(`提示：检测到 ${dupGroups} 组重复契约（同位号同类型），可用「更新契约基线」或「契约列表」清理。`);
+			const lines = [...failures, ...warnings];
 			eda.sys_Dialog.showInformationMessage(
-				`${head}\n\n${failures.slice(0, 12).join('\n')}${failures.length > 12 ? `\n… 共 ${failures.length} 条问题` : ''}`
+				`${head}\n\n${lines.slice(0, 12).join('\n')}${lines.length > 12 ? `\n… 共 ${lines.length} 条` : ''}`
 				+ (tail.length ? `\n\n${tail.join('\n')}` : ''),
 				'契约检查结果',
 			);
@@ -1055,6 +1125,7 @@ export async function selftest(designator?: string): Promise<any> {
 	saveDoc,
 	mirrorDir,
 	loadMirror,
+	projectFolder,
 	checkContract,
 	listContracts,
 	diagnose,
