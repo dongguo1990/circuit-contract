@@ -15,6 +15,7 @@ import { makeProposal } from './annotations';
 const PANEL_ID = 'circuit-contract-panel';
 const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
+const PROJECT_DIR_PREFIX = 'cc:projdir:';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -193,10 +194,55 @@ async function loadMirror(uuid: string, name: string): Promise<ContractDoc | nul
 	}
 }
 
-/** 找工程目录：本地 .eprj3 工程才有；云端工程返回空串。 */
+function normDir(p: string): string {
+	return String(p).replace(/\\/g, '/').replace(/\/+$/, '') + '/';
+}
+
+/** 用户手动指定的工程目录（按工程 uuid 记住）。 */
+async function storedProjectFolder(uuid: string): Promise<string> {
+	try {
+		const v = eda.sys_Storage.getExtensionUserConfig(PROJECT_DIR_PREFIX + uuid);
+		if (typeof v !== 'string' || !v) return '';
+		if (await eda.sys_FileSystem.existsPathInFileSystem(v)) return v;
+	}
+	catch { /* ignore */ }
+	return '';
+}
+
+/** 手动指定工程目录（写入 .cc/contracts.json 用）。 */
+export async function setProjectFolderPath(path: string): Promise<boolean> {
+	const info = await projectInfo();
+	const dir = normDir(path);
+	try {
+		if (!(await eda.sys_FileSystem.existsPathInFileSystem(dir))) return false;
+		await eda.sys_Storage.setExtensionUserConfig(PROJECT_DIR_PREFIX + info.uuid, dir);
+		return true;
+	}
+	catch { return false; }
+}
+
+/** 菜单入口：选择一个工程目录并记住。 */
+export async function setProjectFolder(): Promise<void> {
+	try {
+		const dir = await eda.sys_FileSystem.openReadFolderPathDialog();
+		if (!dir) return;
+		const ok = await setProjectFolderPath(dir);
+		eda.sys_ToastMessage.showMessage(
+			ok ? `工程目录已设置：${normDir(dir)}（契约将写入 .cc/contracts.json）` : '目录不存在或不可读',
+			ok ? 'success' : 'error',
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`设置失败：${err?.message ?? err}`, 'error');
+	}
+}
+
+/** 找工程目录：用户指定 > 工程根目录扫描；云端工程返回空串。 */
 async function projectFolder(): Promise<string> {
 	try {
 		const info = await projectInfo();
+		const stored = await storedProjectFolder(info.uuid);
+		if (stored) return stored;
 		const roots: any = await eda.sys_FileSystem.getProjectsPaths();
 		const names = [info.linkName, info.name].filter(Boolean) as string[];
 		for (const root of (roots || [])) {
@@ -1126,6 +1172,7 @@ export async function selftest(designator?: string): Promise<any> {
 	mirrorDir,
 	loadMirror,
 	projectFolder,
+	setProjectFolderPath,
 	checkContract,
 	listContracts,
 	diagnose,
