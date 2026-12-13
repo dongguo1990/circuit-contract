@@ -43,7 +43,7 @@
 <body>
   <header>
     <h1>CircuitContract · 电路契约</h1>
-    <span class="tag" id="connTag">连接中…</span>
+    <span class="tag" id="connTag">连接中…</span><span class="tag" id="modeTag">—</span>
     <span class="tag" id="countTag">—</span>
   </header>
 
@@ -94,6 +94,11 @@
   <footer id="footer">数据来源：扩展实时回传（postMessage）</footer>
 
   <script>
+    let directBridge = null;
+    try {
+      if (parent && parent.__cc && typeof parent.__cc.locateLock === 'function') directBridge = parent.__cc;
+    } catch (e) { directBridge = null; }
+
     const $ = id => document.getElementById(id);
     const connTag = $('connTag'), countTag = $('countTag'), lockRows = $('lockRows'),
           checkRows = $('checkRows'), checkAt = $('checkAt'), timeline = $('timeline'), footer = $('footer');
@@ -185,15 +190,24 @@
     window.ccLocate = function (id) {
       const st = document.getElementById('status');
       if (st) st.textContent = '  → 正在定位 ' + id;
+
+      if (directBridge) {
+        directBridge.locateLock(id).then(r => {
+          if (st) st.textContent = '  → ' + (r && r.msg ? r.msg : '完成');
+        }).catch(e => {
+          if (st) st.textContent = '  → 直连失败：' + (e && e.message ? e.message : e);
+        });
+        return;
+      }
+
       send({ type: 'locate', lockId: id });
       stopLocateWait();
-      // 主动轮询：不依赖扩展回发（回发通道不稳定），每 700ms 拉一次状态
       let n = 0;
       locatePoll = setInterval(() => {
         n++;
         if (n > 6) {
           stopLocateWait();
-          if (st) st.textContent = '  → 未收到结果（超时）';
+          if (st) st.textContent = '  → 未收到结果（请用菜单 定位契约…）';
           return;
         }
         send({ type: 'request' });
@@ -220,6 +234,9 @@
       send({ type: 'check' });
     });
     $('btnHistory').addEventListener('click', () => send({ type: 'history' }));
+
+    const modeTag = document.getElementById('modeTag');
+    if (modeTag) modeTag.textContent = directBridge ? '直连模式' : '消息模式';
 
     function hello() { send({ type: 'hello' }); }
     hello();
