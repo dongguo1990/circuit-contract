@@ -156,8 +156,18 @@ export async function lockSelected(opts?: { type?: string; strength?: string; re
 		const type = opts?.type || 'identity';
 		const strength = (opts?.strength as any) || (type === 'note' ? 'advisory' : 'hard');
 		const extra = type === 'relation' ? { expr: (opts?.expr || '').trim(), desc: opts?.reason || '' } : undefined;
+
+		// 没填表达式时，先尝试从理由里解析（规则版）
 		if (type === 'relation' && !extra?.expr) {
-			return { ok: false, msg: '关联性契约需要填写表达式，例如 1.44 / ((R5 + 2*R8) * C1) >= 900' };
+			const parsed = parseRelationText(opts?.reason || '');
+			if (parsed.ok) extra!.expr = parsed.expr;
+		}
+
+		if (type === 'relation' && !extra?.expr) {
+			return {
+				ok: false,
+				msg: '关联性契约需要表达式。可以直接在表达式框填写，或把理由写成“R4和R6的值应相等，且在30k-50k之间”后点「从理由解析」',
+			};
 		}
 
 		await commitLocks(prep.parts, type, opts?.reason || '', prep.projectUuid, prep.projectName, strength, extra);
@@ -1280,6 +1290,88 @@ interface EvalRow {
 }
 
 
+
+// ---------------------------------------------------------------------------
+// 自然语言 → 关联表达式（规则版；后续可替换为 LLM 适配器，接口不变）
+// ---------------------------------------------------------------------------
+const NL_IDENT = '[A-Za-z][A-Za-z0-9_]*';
+const NL_NUM = '[0-9]+(?:\\.[0-9]+)?(?:[pnuµmkKMGT][A-Za-zΩ]*)?';
+const NL_EQ = '(?:相等|相同|一致|一样)';
+
+function nlFields(text: string): string[] {
+	const fields: string[] = [];
+	if (/(值|阻值|容值|参数值|容差|耐压)/.test(text)) fields.push('value');
+	if (/(型号|器件|料号|物料)/.test(text)) fields.push('device');
+	if (/(封装|footprint)/.test(text)) fields.push('footprint');
+	return fields.length ? fields : ['value'];
+}
+
+export function parseRelationText(text: string, designators?: string[]): { ok: boolean, expr: string, fields: string[], notes: string[] } {
+	const raw = String(text || '').trim();
+	const notes: string[] = [];
+	const clauses: string[] = [];
+	let subject = '';
+
+	const globalFlags = 'g';
+
+	// 1) X 和 Y 的值应相等
+	for (const m of raw.matchAll(new RegExp(`(${NL_IDENT})\\s*(?:和|与|、|及|,|，)\\s*(${NL_IDENT})\\s*(?:的)?(?:值|阻值|容值|参数值)?\\s*(?:应|要|必须|需)?\\s*${NL_EQ}`, globalFlags))) {
+		clauses.push(`${m[1]} == ${m[2]}`);
+		notes.push(`${m[1]} 与 ${m[2]} 相等`);
+		subject = subject || m[1];
+	}
+
+	// 2) [X] 在 A-B 之间
+	for (const m of raw.matchAll(new RegExp(`(?:(?:且|，|,)?\\s*(${NL_IDENT})\\s*(?:的)?(?:值|阻值|容值|参数值)?\\s*(?:应|要|必须|需)?\\s*)?(?:在|介于)\\s*(${NL_NUM})\\s*(?:-|~|到|至|—)\\s*(${NL_NUM})\\s*(?:之间|范围内|区间内)`, globalFlags))) {
+		const a = m[1] || subject;
+		if (!a) continue;
+		clauses.push(`(${a} >= ${m[2]} and ${a} <= ${m[3]})`);
+		notes.push(`${a} 在 ${m[2]}~${m[3]}`);
+		subject = subject || a;
+	}
+
+	// 3) [X] 不低于 A
+	for (const m of raw.matchAll(new RegExp(`(?:(?:且|，|,)?\\s*(${NL_IDENT})\\s*(?:的)?(?:值|阻值|容值|参数值)?\\s*(?:应|要|必须|需)?\\s*)?(?:不低于|不小于|至少|大于等于|>=)\\s*(${NL_NUM})`, globalFlags))) {
+		const a = m[1] || subject;
+		if (!a) continue;
+		clauses.push(`${a} >= ${m[2]}`);
+		notes.push(`${a} ≥ ${m[2]}`);
+	}
+
+	// 4) [X] 不高于 A
+	for (const m of raw.matchAll(new RegExp(`(?:(?:且|，|,)?\\s*(${NL_IDENT})\\s*(?:的)?(?:值|阻值|容值|参数值)?\\s*(?:应|要|必须|需)?\\s*)?(?:不高于|不大于|最多|小于等于|<=)\\s*(${NL_NUM})`, globalFlags))) {
+		const a = m[1] || subject;
+		if (!a) continue;
+		clauses.push(`${a} <= ${m[2]}`);
+		notes.push(`${a} ≤ ${m[2]}`);
+	}
+
+	// 5) X 等于 A
+	for (const m of raw.matchAll(new RegExp(`(${NL_IDENT})\\s*(?:的)?(?:值|阻值|容值|参数值)?\\s*(?:应|要|必须|需)?\\s*(?:等于|=|为)\\s*(${NL_NUM})`, globalFlags))) {
+		clauses.push(`${m[1]} == ${m[2]}`);
+		notes.push(`${m[1]} = ${m[2]}`);
+	}
+
+	// 6) X 是 Y 的 N 倍
+	for (const m of raw.matchAll(new RegExp(`(${NL_IDENT})\\s*(?:是|为)\\s*(${NL_IDENT})\\s*的\\s*(${NL_NUM})\\s*倍`, globalFlags))) {
+		clauses.push(`${m[1]} == ${m[3]} * ${m[2]}`);
+		notes.push(`${m[1]} = ${m[3]} × ${m[2]}`);
+	}
+
+	if (designators && designators.length) {
+		const known = new Set(designators);
+		const stripped = raw.replace(new RegExp('(?<![A-Za-z])' + NL_NUM, 'g'), ' ');
+		for (const name of new Set(stripped.match(new RegExp(NL_IDENT, 'g')) || [])) {
+			if (!known.has(name)) notes.push(`表达式引用了未选中的对象：${name}`);
+		}
+	}
+
+	if (!clauses.length) {
+		return { ok: false, expr: '', fields: nlFields(raw), notes: ['没有识别出可用的约束（支持：相等 / 区间 / 上下限 / 倍数）'] };
+	}
+	return { ok: true, expr: clauses.join(' and '), fields: nlFields(raw), notes };
+}
+
 // ---------------------------------------------------------------------------
 // 关联性契约：多对象数值表达式
 // ---------------------------------------------------------------------------
@@ -2027,6 +2119,7 @@ export async function selftest(designator?: string): Promise<any> {
 	deleteLock,
 	getLockDetail,
 	getHistory,
+	parseRelationText,
 	runCheck,
 	setWorkMode,
 	setProjectFolder,

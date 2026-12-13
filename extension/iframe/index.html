@@ -110,6 +110,7 @@
       </div>
       <div class="toolbar" id="newExprRow">
         <input type="text" id="newExpr" placeholder="关联表达式：1.44/((R5+2*R8)*C1) >= 900（对象用位号）" style="flex:1" />
+        <button class="act" id="btnParseReason">从理由解析</button>
       </div>
       <div class="toolbar filters">
         <input type="text" id="fId" placeholder="筛选 ID" />
@@ -390,6 +391,16 @@
       ['fType', 'fStrength', 'fHow'].forEach(id => { const el = $(id); if (el) el.value = ''; });
       renderState();
     });
+    $('btnParseReason').addEventListener('click', async () => {
+      try {
+        const r = await call('parseRelationText', $('newReason').value, state ? state.locks.map(l => l.target) : []);
+        if (!r.ok) { toast((r.notes || []).join('；') || '无法解析'); return; }
+        $('newExpr').value = r.expr;
+        toast('已生成表达式：' + r.expr);
+      }
+      catch (e) { toast('解析失败：' + (e && e.message ? e.message : e)); }
+    });
+
     $('newType').addEventListener('change', () => {
       $('newExprRow').classList.toggle('show', $('newType').value === 'relation');
     });
