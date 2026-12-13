@@ -96,6 +96,9 @@
           <option value="identity">同一性 identity</option>
           <option value="presence">存在性 presence</option>
           <option value="relation">关联性 relation</option>
+          <option value="envelope">外形包络 envelope</option>
+          <option value="mounting-hole">安装孔 mounting-hole</option>
+          <option value="trace-width">走线宽度 trace-width</option>
           <option value="note">注记 note</option>
         </select>
         <select id="newStrength">
@@ -128,12 +131,29 @@
           <option value="annotation">annotation</option>
         </select>
         <input type="text" id="fReason" placeholder="理由" />
+        <select id="fDomain">
+          <option value="">领域（全部）</option>
+          <option value="electrical">电气</option>
+          <option value="mechanical">机械</option>
+          <option value="layout">布局</option>
+          <option value="manufacturing">制造</option>
+          <option value="process">流程</option>
+        </select>
+        <select id="fApplies">
+          <option value="">适用（全部）</option>
+          <option value="sch">原理图</option>
+          <option value="net">网络</option>
+          <option value="pcb">PCB</option>
+          <option value="bbox">外形</option>
+          <option value="bom">BOM</option>
+          <option value="any">通用</option>
+        </select>
         <button class="act" id="btnClearFilters">清空筛选</button>
       </div>
       <p class="small" id="status">就绪</p>
       <table>
-        <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th><th></th></tr></thead>
-        <tbody id="lockRows"><tr><td colspan="7" class="empty">正在读取…</td></tr></tbody>
+        <thead><tr><th>ID</th><th>类型</th><th>分类</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th><th></th></tr></thead>
+        <tbody id="lockRows"><tr><td colspan="8" class="empty">正在读取…</td></tr></tbody>
       </table>
     </section>
 
@@ -162,6 +182,10 @@
           <label style="margin-left:10px"><input type="radio" name="mode" value="collaboration" /> 协作模式</label>
         </b></div>
         <div class="small" id="modeHint"></div>
+        <div class="row" style="margin-top:8px"><span>我的角色（协作模式生效）</span>
+          <select id="myRole"></select>
+        </div>
+        <div class="small" id="roleHint"></div>
       </div>
 
       <div class="card">
@@ -175,6 +199,17 @@
       </div>
 
       <div class="card">
+        <div class="row"><span>LLM 解析（可选）</span>
+          <label class="small"><input type="checkbox" id="llmEnabled" /> 启用</label></div>
+        <div class="row"><span>端点</span><input type="text" id="llmEndpoint" placeholder="https://api.openai.com/v1/chat/completions" style="flex:1" /></div>
+        <div class="row"><span>模型</span><input type="text" id="llmModel" placeholder="gpt-4o-mini" style="flex:1" /></div>
+        <div class="row"><span>API Key</span><input type="text" id="llmKey" placeholder="sk-..." style="flex:1" /></div>
+        <div class="row"><span></span><button class="act" id="btnSaveLlm">保存 LLM 配置</button></div>
+        <div class="small">规则解析失败时才调用；模型输出必须通过表达式白名单校验，不合格直接丢弃。</div>
+      </div>
+
+      <div class="card">
+        <div class="row"><span>PCB 几何</span><button class="act" id="btnGeo">读取几何…</button></div>
         <div class="row"><span>操作历史</span><button class="act" id="btnHistory">查看历史…</button></div>
         <div class="row"><span>诊断</span><button class="act" id="btnDiag">自检…</button></div>
         <div class="row"><span>关于</span><b>CircuitContract v<span id="aboutVer">—</span></b></div>
@@ -237,7 +272,40 @@
       countTag.textContent = '契约 ' + (state.counts.total||0) + ' · hard ' + (state.counts.hard||0) + ' · soft ' + (state.counts.soft||0) + ' · advisory ' + (state.counts.advisory||0);
       selCount.textContent = state.selection || 0;
       $('workDir').textContent = state.settings.workDir || '（未设置，契约只存扩展配置/镜像）';
-      document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === state.settings.mode; });
+
+      const llm = state.settings.llm;
+      if (llm) {
+        $('llmEnabled').checked = !!llm.enabled;
+        $('llmEndpoint').value = llm.endpoint || '';
+        $('llmModel').value = llm.model || '';
+        $('llmKey').value = llm.apiKey || '';
+      }
+      $('myRole').addEventListener('change', async () => {
+      try {
+        const r = await call('setMyRole', $('myRole').value);
+        toast(r.msg);
+        await refresh();
+      }
+      catch (e) { toast('设置角色失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === state.settings.mode; });
+      const myRole = $('myRole');
+      if (myRole && state.settings.roles) {
+        if (!myRole.options.length) {
+          for (const r of state.settings.roles) {
+            const o = document.createElement('option');
+            o.value = r.id; o.textContent = r.label;
+            myRole.appendChild(o);
+          }
+        }
+        myRole.value = state.settings.role || 'owner';
+        myRole.disabled = state.settings.mode === 'personal';
+        $('roleHint').textContent = state.settings.mode === 'personal'
+          ? '个人模式下所有操作对当前用户开放（角色被忽略）。'
+          : '协作模式：设计者不能删除、不能创建 hard；评审只能批准；AI 代理只能提提案。';
+      }
+
       $('modeHint').textContent = state.settings.mode === 'collaboration'
         ? '协作模式：角色与权限（owner/designer/reviewer/agent）将在 v0.6.1 生效；当前仅记录模式。'
         : '个人模式：所有操作对当前用户开放。';
@@ -262,6 +330,8 @@
         strength: $('fStrength').value,
         how: $('fHow').value,
         reason: ($('fReason').value || '').toLowerCase(),
+        domain: $('fDomain').value,
+        applies: $('fApplies').value,
       };
       const locks = all.filter(l =>
         (!f.id || String(l.id).toLowerCase().includes(f.id))
@@ -269,17 +339,20 @@
         && (!f.target || String(l.target || '').toLowerCase().includes(f.target))
         && (!f.strength || l.strength === f.strength)
         && (!f.how || String(l.how || '') === f.how)
-        && (!f.reason || String(l.note || '').toLowerCase().includes(f.reason)));
+        && (!f.reason || String(l.note || '').toLowerCase().includes(f.reason))
+        && (!f.domain || l.domain === f.domain)
+        && (!f.applies || l.appliesTo === f.applies));
 
       if (!all.length) {
-        lockRows.innerHTML = '<tr><td colspan="7" class="empty">还没有契约：在原理图选中对象后点「新增自选中」</td></tr>';
+        lockRows.innerHTML = '<tr><td colspan="8" class="empty">还没有契约：在原理图选中对象后点「新增自选中」</td></tr>';
       } else if (!locks.length) {
-        lockRows.innerHTML = '<tr><td colspan="7" class="empty">没有符合筛选条件的契约</td></tr>';
+        lockRows.innerHTML = '<tr><td colspan="8" class="empty">没有符合筛选条件的契约</td></tr>';
       } else {
         lockRows.innerHTML = locks.map(l =>
           '<tr data-id="' + esc(l.id) + '">'
           + '<td><code>' + esc(l.id) + '</code></td>'
           + '<td>' + esc(l.type) + '</td>'
+          + '<td class="small">' + esc((l.family || '') + ' · ' + (l.domain || '')) + '</td>'
           + '<td>' + esc(l.target || '') + '</td>'
           + '<td>' + strengthBadge(l.strength) + '</td>'
           + '<td>' + esc(l.how || '') + '</td>'
@@ -317,7 +390,8 @@
       const r = await call('getLockDetail', id);
       if (!r.ok) { toast(r.msg); return; }
       const lock = r.lock;
-      let body = '<div class="small">类型 <b>' + esc(lock.type) + '</b> · 强度 <b>' + esc(lock.strength)
+      let body = '<div class="small">分类 <b>' + esc((lock.family || '') + ' · ' + (lock.domain || '') + ' · ' + (lock.appliesTo || ''))
+        + '</b></div><div class="small">类型 <b>' + esc(lock.type) + '</b> · 强度 <b>' + esc(lock.strength)
         + '</b> · 来源 <b>' + esc(lock.provenance.how) + '</b> · 创建 ' + esc(lock.provenance.at || '') + '</div>';
 
       if (lock.provenance.note) {
@@ -381,22 +455,22 @@
 
     // ---------- 事件 ----------
     $('btnRefresh').addEventListener('click', () => { refresh(); });
-    ['fId', 'fType', 'fTarget', 'fStrength', 'fHow', 'fReason'].forEach(id => {
+    ['fId', 'fType', 'fTarget', 'fStrength', 'fHow', 'fReason', 'fDomain', 'fApplies'].forEach(id => {
       const el = $(id);
       if (el) el.addEventListener('input', renderState);
       if (el) el.addEventListener('change', renderState);
     });
     $('btnClearFilters').addEventListener('click', () => {
       ['fId', 'fTarget', 'fReason'].forEach(id => { const el = $(id); if (el) el.value = ''; });
-      ['fType', 'fStrength', 'fHow'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+      ['fType', 'fStrength', 'fHow', 'fDomain', 'fApplies'].forEach(id => { const el = $(id); if (el) el.value = ''; });
       renderState();
     });
     $('btnParseReason').addEventListener('click', async () => {
       try {
-        const r = await call('parseRelationText', $('newReason').value, state ? state.locks.map(l => l.target) : []);
+        const r = await call('parseRelationSmart', $('newReason').value, state ? state.locks.map(l => l.target) : []);
         if (!r.ok) { toast((r.notes || []).join('；') || '无法解析'); return; }
         $('newExpr').value = r.expr;
-        toast('已生成表达式：' + r.expr);
+        toast('已生成表达式（' + (r.source === 'llm' ? 'LLM' : '规则') + '）：' + r.expr);
       }
       catch (e) { toast('解析失败：' + (e && e.message ? e.message : e)); }
     });
@@ -413,7 +487,10 @@
         expr: $('newExpr').value,
       };
       try {
-        const r = await call('lockSelected', opts);
+        const geoTypes = ['envelope', 'mounting-hole', 'trace-width'];
+        const r = geoTypes.includes(opts.type)
+          ? await call('createGeometryContract', opts.type)
+          : await call('lockSelected', opts);
         setStatus(r.msg);
         $('newReason').value = '';
         await refresh();
@@ -498,6 +575,41 @@
         });
       }
       catch (e) { toast('考古失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnSaveLlm').addEventListener('click', async () => {
+      try {
+        const r = await call('setLlmConfig', {
+          enabled: $('llmEnabled').checked,
+          endpoint: $('llmEndpoint').value.trim(),
+          model: $('llmModel').value.trim(),
+          apiKey: $('llmKey').value.trim(),
+        });
+        toast(r.msg);
+        await refresh();
+      }
+      catch (e) { toast('保存 LLM 配置失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnGeo').addEventListener('click', async () => {
+      try {
+        const r = await call('getPcbGeometry');
+        if (!r.ok) { toast(r.msg || '读取失败'); return; }
+        const g = r.geometry || {};
+        const body = '<table class="kv"><tbody>'
+          + '<tr><td>外包络</td><td>' + esc(g.bbox ? (g.bbox.width + ' × ' + g.bbox.height + ' mm') : '（未读取到）') + '</td></tr>'
+          + '<tr><td>走线宽度</td><td>' + esc(g.traceWidth ? (g.traceWidth.min + ' ~ ' + g.traceWidth.max + ' mm') : '（无）') + '</td></tr>'
+          + '<tr><td>安装孔</td><td>' + esc(g.mountingHoles ? (g.mountingHoles.count + ' 个，孔径 ' + (g.mountingHoles.diameters || []).join('/')) : '（无）') + '</td></tr>'
+          + '<tr><td>计数</td><td class="small">' + esc(JSON.stringify(g.counts || {})) + '</td></tr>'
+          + '<tr><td>读取于</td><td class="small">' + esc(g.readAt || '') + '</td></tr>'
+          + '</tbody></table>';
+        openModal('PCB 几何', body, null);
+        $('modalOk').style.display = 'none';
+        setTimeout(() => document.addEventListener('click', () => {
+          $('modalOk').style.display = '';
+        }, { once: true, capture: true }), 0);
+      }
+      catch (e) { toast('读取几何失败：' + (e && e.message ? e.message : e)); }
     });
 
     $('btnHistory').addEventListener('click', async () => {

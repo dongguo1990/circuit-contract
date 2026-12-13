@@ -81,6 +81,8 @@ def _fail_or_warn(lock: Lock, detail: str, evidence: dict[str, Any]) -> EvalResu
 def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
     if lock.type == "relation":
         return _eval_relation(lock, snapshot)
+    if lock.type in ("envelope", "mounting-hole", "trace-width"):
+        return _eval_geometry(lock, snapshot)
 
     res = A.resolve(lock.anchor, snapshot)
     if not res.resolved:
@@ -109,33 +111,42 @@ def _eval_part(lock: Lock, snapshot: A.Snapshot, res: A.Resolution) -> EvalResul
 
     if lock.type == "identity":
         exp = lock.expect or {}
+        constrain = exp.get("constrain")
+
+        def want(field: str) -> bool:
+            return (not constrain) or (field in constrain)
+
         diffs: list[str] = []
-        if exp.get("device") and not A.device_equivalent(exp["device"], part.device):
+        if want("device") and exp.get("device") and not A.device_equivalent(exp["device"], part.device):
             diffs.append(f"型号 {exp['device']} → {part.device}")
-        if exp.get("footprint") and part.footprint:
+        if want("footprint") and exp.get("footprint") and part.footprint:
             if A.normalize_footprint(exp["footprint"]) != A.normalize_footprint(part.footprint):
                 diffs.append(f"封装 {exp['footprint']} → {part.footprint}")
-        # 参数值（元件 Value，如 47nF / 10k）
+        if want("supplierId") and exp.get("supplierId") and part.raw.get("supplierId"):
+            if str(exp["supplierId"]) != str(part.raw.get("supplierId")):
+                diffs.append(f"料号 {exp['supplierId']} → {part.raw.get('supplierId')}")
+
         has_value_spec = bool(exp.get("value"))
-        if has_value_spec and part.value:
+        if want("value") and has_value_spec and part.value:
             if str(exp["value"]).strip() != str(part.value).strip():
                 diffs.append(f"参数值 {exp['value']} → {part.value}")
 
-        # 关键参数（容差 / 耐压 / 温度系数…）：只比较契约里明确写了的键
         cur_params = getattr(part, "params", None) or {}
-        for key, want in (exp.get("params") or {}).items():
-            got = cur_params.get(key)
-            if got is not None and str(got) != str(want):
-                diffs.append(f"{key} {want} → {got}")
+        if want("params"):
+            for key, want_value in (exp.get("params") or {}).items():
+                got = cur_params.get(key)
+                if got is not None and str(got) != str(want_value):
+                    diffs.append(f"{key} {want_value} → {got}")
 
         if diffs:
             return _fail_or_warn(lock, "；".join(diffs), {"designator": target})
 
-        if not has_value_spec and part.value:
+        if want("value") and not has_value_spec and part.value:
             return EvalResult(lock.id, lock.type, lock.strength, WARN,
                               "契约未约定参数值（旧契约），建议重新锁定", target)
 
-        return EvalResult(lock.id, lock.type, lock.strength, PASS, "型号/封装/参数一致", target)
+        scope = f"（约束范围：{'/'.join(constrain)}）" if constrain else ""
+        return EvalResult(lock.id, lock.type, lock.strength, PASS, f"型号/封装/参数一致{scope}", target)
 
     if lock.type == "presence":
         must = bool((lock.expect or {}).get("must", True))
@@ -450,6 +461,71 @@ def _eval_relation(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
     if bool(result):
         return EvalResult(lock.id, lock.type, lock.strength, PASS, detail)
     return _fail_or_warn(lock, detail, {"expr": expr, "variables": variables})
+
+
+def _eval_geometry(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
+    """板级几何：外包络 / 安装孔 / 走线宽度。数据缺失时 SKIP（不假装通过）。"""
+    pcb = snapshot.pcb or {}
+    if not pcb:
+        return EvalResult(lock.id, lock.type, lock.strength, SKIP, "没有 PCB 几何数据（需先读取 PCB）")
+
+    exp = lock.expect or {}
+
+    if lock.type == "envelope":
+        bbox = pcb.get("bbox") or {}
+        if not bbox:
+            return EvalResult(lock.id, lock.type, lock.strength, SKIP, "PCB 缺少外包络")
+        tol = float(exp.get("tolerance", 0.05) or 0.05)
+        bad = []
+        for key, label in (("width", "宽"), ("height", "高")):
+            want = exp.get(key)
+            got = bbox.get(key)
+            if want is None or got is None:
+                continue
+            if abs(float(got) - float(want)) > abs(float(want)) * tol + 1e-6:
+                bad.append(f"{label} {want} → {got}")
+        if bad:
+            return _fail_or_warn(lock, "；".join(bad), {"bbox": bbox})
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          f"外包络 {bbox.get('width')}×{bbox.get('height')} mm 在容差内", "PCB")
+
+    if lock.type == "mounting-hole":
+        holes = pcb.get("mountingHoles") or {}
+        if not holes:
+            return EvalResult(lock.id, lock.type, lock.strength, SKIP, "未识别到安装孔数据")
+        want_count = int(exp.get("count", 0) or 0)
+        got_count = int(holes.get("count", 0) or 0)
+        if got_count != want_count:
+            return _fail_or_warn(lock, f"安装孔数量 {want_count} → {got_count}", holes)
+        min_d = exp.get("minDiameter")
+        max_d = exp.get("maxDiameter")
+        diams = holes.get("diameters") or []
+        if min_d is not None and diams and min(diams) < float(min_d) - 1e-6:
+            return _fail_or_warn(lock, f"孔径 {min(diams):.2f} < 下限 {min_d}", holes)
+        if max_d is not None and diams and max(diams) > float(max_d) + 1e-6:
+            return _fail_or_warn(lock, f"孔径 {max(diams):.2f} > 上限 {max_d}", holes)
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          f"安装孔 {got_count} 个（孔径 {diams}）", "PCB")
+
+    if lock.type == "trace-width":
+        tw = pcb.get("traceWidth") or {}
+        if not tw:
+            return EvalResult(lock.id, lock.type, lock.strength, SKIP, "PCB 缺少线段宽度数据")
+        lo = exp.get("min")
+        hi = exp.get("max")
+        got_min = tw.get("min")
+        got_max = tw.get("max")
+        bad = []
+        if lo is not None and got_min is not None and float(got_min) < float(lo) - 1e-6:
+            bad.append(f"最小线宽 {got_min} < 下限 {lo}")
+        if hi is not None and got_max is not None and float(got_max) > float(hi) + 1e-6:
+            bad.append(f"最大线宽 {got_max} > 上限 {hi}")
+        if bad:
+            return _fail_or_warn(lock, "；".join(bad), tw)
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          f"线宽区间 {got_min}~{got_max} mm", "PCB")
+
+    return EvalResult(lock.id, lock.type, lock.strength, SKIP, f"{lock.type} 的几何判定未实现")
 
 
 def judge(contract: Any, snapshot: A.Snapshot) -> Report:

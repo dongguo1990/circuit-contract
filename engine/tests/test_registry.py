@@ -5,7 +5,7 @@ from cc import registry
 
 class RegistryTest(unittest.TestCase):
     def test_counts(self) -> None:
-        self.assertEqual(len(registry.all_types()), 25)
+        self.assertEqual(len(registry.all_types()), 27)
         self.assertEqual(len(registry.mvp_types()), 13)
 
     def test_all_ids_unique(self) -> None:

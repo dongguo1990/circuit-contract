@@ -12,6 +12,8 @@
 import type { AnnotationProposal, PartLite } from './annotations';
 import { makeProposal } from './annotations';
 import { evaluateExpression } from './expr';
+import { allowed, denyReason, ROLES, ROLE_LABEL, type Role } from './perms';
+import { DEFAULT_LLM_CONFIG, parseViaLLM, type LlmConfig } from './llm';
 import type { PanelPayload } from './panel-bridge';
 
 const PANEL_ID = 'circuit-contract-panel';
@@ -28,6 +30,42 @@ type Fingerprint =
 	| { kind: 'part'; device: string; value?: string; footprint?: string }
 	| { kind: 'net'; endpoints: Array<[string, string]>; aliases?: string[] }
 	| { kind: 'board' };
+
+
+// ---------------------------------------------------------------------------
+// 标签体系（与 engine/cc/registry.py 的 TYPE_META 保持一致）
+// ---------------------------------------------------------------------------
+const CONTRACT_META: Record<string, { family: string, domain: string, appliesTo: string }> = {
+	identity: { family: 'F1', domain: 'electrical', appliesTo: 'sch' },
+	presence: { family: 'F1', domain: 'electrical', appliesTo: 'sch' },
+	module: { family: 'F1', domain: 'electrical', appliesTo: 'sch' },
+	attested: { family: 'F1', domain: 'process', appliesTo: 'any' },
+	topology: { family: 'F2', domain: 'electrical', appliesTo: 'net' },
+	membership: { family: 'F2', domain: 'electrical', appliesTo: 'net' },
+	'pin-assignment': { family: 'F2', domain: 'electrical', appliesTo: 'net' },
+	interface: { family: 'F2', domain: 'electrical', appliesTo: 'net' },
+	'diff-pair': { family: 'F2', domain: 'layout', appliesTo: 'pcb' },
+	'length-budget': { family: 'F2', domain: 'layout', appliesTo: 'pcb' },
+	'power-tree': { family: 'F3', domain: 'electrical', appliesTo: 'sch' },
+	decoupling: { family: 'F3', domain: 'electrical', appliesTo: 'net' },
+	sequencing: { family: 'F3', domain: 'electrical', appliesTo: 'sch' },
+	placement: { family: 'F4', domain: 'layout', appliesTo: 'pcb' },
+	envelope: { family: 'F4', domain: 'mechanical', appliesTo: 'bbox' },
+	stackup: { family: 'F4', domain: 'manufacturing', appliesTo: 'pcb' },
+	keepout: { family: 'F4', domain: 'layout', appliesTo: 'pcb' },
+	'safety-spacing': { family: 'F4', domain: 'layout', appliesTo: 'pcb' },
+	'geometry-budget': { family: 'F5', domain: 'mechanical', appliesTo: 'bbox' },
+	bom: { family: 'F5', domain: 'manufacturing', appliesTo: 'bom' },
+	'drc-baseline': { family: 'F5', domain: 'manufacturing', appliesTo: 'pcb' },
+	'erc-baseline': { family: 'F5', domain: 'electrical', appliesTo: 'sch' },
+	note: { family: 'F6', domain: 'process', appliesTo: 'any' },
+	claim: { family: 'F6', domain: 'process', appliesTo: 'any' },
+	relation: { family: 'F7', domain: 'electrical', appliesTo: 'sch' },
+};
+
+function typeMeta(type: string): { family: string, domain: string, appliesTo: string } {
+	return CONTRACT_META[type] || { family: 'F?', domain: 'process', appliesTo: 'any' };
+}
 
 interface Lock {
 	id: string
@@ -105,6 +143,7 @@ function panelPayload(doc: ContractDoc, project: string): PanelPayload {
 		note: (l.provenance.note || '').replace(/\s*\|\s*rebaseline@\S+/g, ''),
 		how: l.provenance.how,
 		at: fmtTime(l.provenance.at),
+		...typeMeta(l.type),
 	}));
 	const counts = {
 		total: locks.length,
@@ -145,7 +184,20 @@ export async function getPanelState(): Promise<any> {
 	}
 	catch { selection = 0; }
 
-	return { ...payload, settings: { mode, workDir, version: CC_VERSION }, selection };
+	const access = currentAccess();
+	return {
+		...payload,
+		settings: {
+			mode,
+			workDir,
+			version: CC_VERSION,
+			role: access.role,
+			roleLabel: ROLE_LABEL[access.role],
+			roles: ROLES.map(r => ({ id: r, label: ROLE_LABEL[r] })),
+			llm: loadLlmConfig(),
+		},
+		selection,
+	};
 }
 
 /** 面板：把当前选中对象锁成契约。 */
@@ -156,7 +208,15 @@ export async function lockSelected(opts?: { type?: string; strength?: string; re
 
 		const type = opts?.type || 'identity';
 		const strength = (opts?.strength as any) || (type === 'note' ? 'advisory' : 'hard');
-		const extra = type === 'relation' ? { expr: (opts?.expr || '').trim(), desc: opts?.reason || '' } : undefined;
+
+		const access = currentAccess();
+		if (!allowed(access.role, 'create', access.mode, strength)) {
+			return { ok: false, msg: denyReason(access.role, 'create', strength) };
+		}
+		const constrain = type === 'identity' ? inferConstrain(opts?.reason || '') : undefined;
+		const extra = type === 'relation'
+			? { expr: (opts?.expr || '').trim(), desc: opts?.reason || '' }
+			: (constrain ? { constrain } : undefined);
 
 		// 没填表达式时，先尝试从理由里解析（规则版）
 		if (type === 'relation' && !extra?.expr) {
@@ -187,6 +247,12 @@ export async function updateLock(id: string, patch: { strength?: string; reason?
 		const doc = await loadDocAsync(info.uuid, info.name);
 		const lock = doc.locks.find(l => l.id === id);
 		if (!lock) return { ok: false, msg: `契约 ${id} 不存在` };
+
+		const access = currentAccess();
+		const nextStrength = patch.strength || lock.strength;
+		if (!allowed(access.role, 'update', access.mode, nextStrength)) {
+			return { ok: false, msg: denyReason(access.role, 'update', nextStrength) };
+		}
 
 		if (patch.strength) lock.strength = patch.strength as any;
 		if (typeof patch.enabled === 'boolean') (lock as any).enabled = patch.enabled;
@@ -268,6 +334,11 @@ export async function getLockDetail(id: string): Promise<any> {
 export async function deleteLock(id: string): Promise<{ ok: boolean, msg: string }> {
 	try {
 		const info = await projectInfo();
+		const access = currentAccess();
+		if (!allowed(access.role, 'delete', access.mode)) {
+			return { ok: false, msg: denyReason(access.role, 'delete') };
+		}
+
 		const doc = await loadDocAsync(info.uuid, info.name);
 		const before = doc.locks.length;
 		doc.locks = doc.locks.filter(l => l.id !== id);
@@ -289,7 +360,10 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		const doc = await loadDocAsync(info.uuid, info.name);
 		if (!doc.locks.length) return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: '没有契约可检查' };
 
-		const snapshot = await withSchematicPage(async () => readParts());
+		const snapshot: any = await withSchematicPage(async () => readParts());
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width'].includes(l.type))) {
+			snapshot.pcb = await readPcbGeometryAndReturn();
+		}
 		const rows = await evalRows(doc, snapshot);
 		const summary = {
 			PASS: rows.filter(r => r.status === 'PASS').length,
@@ -991,6 +1065,84 @@ function subjectKey(lock: Lock): string {
 	return subjectMembers(lock).map(m => m.ref).sort().join(',');
 }
 
+/** 从理由里推断"这条契约要约束哪些字段"。没提到任何属性时返回 undefined（= 全约束）。 */
+/** 当前访问上下文：模式 + 我的角色（个人模式恒为 owner）。 */
+function currentAccess(): { mode: 'personal' | 'collaboration', role: Role } {
+	let mode: 'personal' | 'collaboration' = 'personal';
+	let role: Role = 'owner';
+	try {
+		const m = eda.sys_Storage.getExtensionUserConfig('cc:mode');
+		if (m === 'collaboration') mode = 'collaboration';
+		const r = eda.sys_Storage.getExtensionUserConfig('cc:me');
+		if (typeof r === 'string' && (ROLES as string[]).includes(r)) role = r as Role;
+	}
+	catch { /* 默认 owner/personal */ }
+	return { mode, role: mode === 'personal' ? 'owner' : role };
+}
+
+/** 面板：设置我在协作模式下的角色。 */
+export async function setMyRole(role: string): Promise<{ ok: boolean, msg: string }> {
+	if (!(ROLES as string[]).includes(role)) return { ok: false, msg: '未知角色' };
+	try {
+		await eda.sys_Storage.setExtensionUserConfig('cc:me', role);
+		return { ok: true, msg: `已设置我的角色：${ROLE_LABEL[role as Role]}` };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `设置失败：${e?.message ?? e}` };
+	}
+}
+
+/** 读取/保存 LLM 配置（默认关闭）。 */
+function loadLlmConfig(): LlmConfig {
+	try {
+		const raw = eda.sys_Storage.getExtensionUserConfig('cc:llm');
+		const cfg = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+		return { ...DEFAULT_LLM_CONFIG, ...(cfg || {}) };
+	}
+	catch { return { ...DEFAULT_LLM_CONFIG }; }
+}
+
+export async function getLlmConfig(): Promise<LlmConfig> {
+	return loadLlmConfig();
+}
+
+export async function setLlmConfig(patch: Partial<LlmConfig>): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const next = { ...loadLlmConfig(), ...patch };
+		await eda.sys_Storage.setExtensionUserConfig('cc:llm', next);
+		return { ok: true, msg: next.enabled ? 'LLM 已启用（仅用于把理由改写成表达式）' : 'LLM 已关闭' };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `保存失败：${e?.message ?? e}` };
+	}
+}
+
+/** 先规则、再 LLM：规则能解析就不发网络请求。 */
+export async function parseRelationSmart(text: string, designators?: string[]): Promise<{ ok: boolean, expr: string, source: string, notes: string[] }> {
+	const rule = parseRelationText(text, designators);
+	if (rule.ok) return { ok: true, expr: rule.expr, source: 'rule', notes: rule.notes };
+
+	const cfg = loadLlmConfig();
+	if (!cfg.enabled) {
+		return { ok: false, expr: '', source: 'none', notes: [...rule.notes, '（未启用 LLM，可在设置里配置）'] };
+	}
+
+	const llm = await parseViaLLM(text, designators || [], cfg);
+	return { ok: llm.ok, expr: llm.expr, source: llm.ok ? 'llm' : 'none', notes: llm.notes };
+}
+
+function inferConstrain(reason: string): string[] | undefined {
+	const text = String(reason || '');
+	if (!text.trim()) return undefined;
+
+	const fields: string[] = [];
+	if (/(值|阻值|容值|参数值|容差|耐压)/.test(text)) fields.push('value');
+	if (/(型号|器件)/.test(text)) fields.push('device');
+	if (/(料号|物料|供应商)/.test(text)) fields.push('supplierId');
+	if (/(封装|footprint)/.test(text)) fields.push('footprint');
+	return fields.length ? fields : undefined;
+}
+
 function memberOf(p: PartRec, type: string, reason: string, extra?: Record<string, any>): SubjectMember {
 	const fp: Fingerprint = { kind: 'part', device: p.device };
 	if (p.footprint) (fp as any).footprint = p.footprint;
@@ -1013,6 +1165,7 @@ function memberOf(p: PartRec, type: string, reason: string, extra?: Record<strin
 					...(p.manufacturerId ? { manufacturerId: p.manufacturerId } : {}),
 					...(p.value ? { value: p.value } : {}),
 					...(p.params && Object.keys(p.params).length ? { params: p.params } : {}),
+					...(extra && Array.isArray(extra.constrain) ? { constrain: extra.constrain } : {}),
 				}
 				: type === 'presence'
 					? { must: true }
@@ -1043,7 +1196,7 @@ async function commitLocks(
 		strength: strengthOverride ?? (type === 'note' ? 'advisory' : 'hard'),
 		anchor: members[0].anchor,
 		expect: members[0].expect,
-		provenance: { how: 'selection', by: 'user', at: nowIso(), note: reason || '' },
+		provenance: { how: 'selection', by: 'user', at: nowIso(), note: reason || '', role: currentAccess().role } as any,
 		subject: { kind, members },
 	};
 
@@ -1442,7 +1595,131 @@ function evalRelationExpr(expr: string, parts: PartRec[]): { status: 'PASS' | 'F
 	}
 }
 
-async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Record<string, string[]> }): Promise<EvalRow[]> {
+
+// ---------------------------------------------------------------------------
+// PCB 几何读取（板框/安装孔/线宽）
+// ---------------------------------------------------------------------------
+const MIL2MM = 0.0254;
+
+async function readPcbGeometry(): Promise<any> {
+	const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+	if (!pcbs.length) return null;
+
+	const tab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+	await eda.dmt_EditorControl.activateDocument(tab);
+	await eda.dmt_EditorControl.waitForDocumentReady(tab, 5000);
+
+	const comps: any[] = (await eda.pcb_PrimitiveComponent.getAll()) || [];
+	const lines: any[] = (await eda.pcb_PrimitiveLine.getAll()) || [];
+	const pads: any[] = (await eda.pcb_PrimitivePad.getAll()) || [];
+
+	const xs: number[] = [];
+	const ys: number[] = [];
+	for (const c of comps) { xs.push(Number(c.x)); ys.push(Number(c.y)); }
+	for (const l of lines) {
+		xs.push(Number(l.startX), Number(l.endX));
+		ys.push(Number(l.startY), Number(l.endY));
+	}
+
+	const bbox = xs.length
+		? {
+			width: Math.round((Math.max(...xs) - Math.min(...xs)) * MIL2MM * 100) / 100,
+			height: Math.round((Math.max(...ys) - Math.min(...ys)) * MIL2MM * 100) / 100,
+		}
+		: null;
+
+	const widths = lines
+		.map(l => Number(l.lineWidth) || 0)
+		.filter(w => w > 0)
+		.map(w => Math.round(w * MIL2MM * 1000) / 1000);
+
+	const holes = pads
+		.filter(pd => Array.isArray(pd.hole) && Number(pd.hole[1]) > 0)
+		.map(pd => Math.round(Number(pd.hole[1]) * MIL2MM * 100) / 100);
+
+	// 安装孔：孔径 >= 2mm 的焊盘/孔（普通插件孔通常 < 1.2mm）
+	const mounting = holes.filter(d => d >= 2.0);
+
+	return {
+		project: pcbs[0].name,
+		bbox,
+		traceWidth: widths.length ? { min: Math.min(...widths), max: Math.max(...widths) } : null,
+		mountingHoles: mounting.length ? { count: mounting.length, diameters: mounting } : { count: 0, diameters: [] },
+		counts: { components: comps.length, lines: lines.length, pads: pads.length, holes: holes.length },
+		readAt: fmtTime(nowIso()),
+	};
+}
+
+/** 读几何后切回原理图，避免把用户留在 PCB。 */
+async function readPcbGeometryAndReturn(): Promise<any> {
+	const geo = await readPcbGeometry();
+	try {
+		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+		if (pages.length) {
+			const tab = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
+			await eda.dmt_EditorControl.activateDocument(tab);
+			await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
+		}
+	}
+	catch { /* 切不回去也不影响已读到的数据 */ }
+	return geo;
+}
+
+export async function getPcbGeometry(): Promise<any> {
+	try {
+		return { ok: true, geometry: await readPcbGeometryAndReturn() };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `读取 PCB 几何失败：${e?.message ?? e}` };
+	}
+}
+
+/** 以当前 PCB 状态创建几何类契约（envelope / mounting-hole / trace-width）。 */
+export async function createGeometryContract(type: string): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const geo = await readPcbGeometryAndReturn();
+		if (!geo) return { ok: false, msg: '工程里没有 PCB' };
+
+		let expect: any = null;
+		if (type === 'envelope' && geo.bbox) expect = { width: geo.bbox.width, height: geo.bbox.height, tolerance: 0.05 };
+		if (type === 'mounting-hole' && geo.mountingHoles) {
+			const ds = geo.mountingHoles.diameters || [];
+			expect = { count: geo.mountingHoles.count, ...(ds.length ? { minDiameter: Math.min(...ds), maxDiameter: Math.max(...ds) } : {}) };
+		}
+		if (type === 'trace-width' && geo.traceWidth) expect = { min: geo.traceWidth.min, max: geo.traceWidth.max };
+
+		if (!expect) return { ok: false, msg: `当前 PCB 没有可用于 ${type} 的几何数据` };
+
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const access = currentAccess();
+		if (!allowed(access.role, 'create', access.mode, 'hard')) {
+			return { ok: false, msg: denyReason(access.role, 'create', 'hard') };
+		}
+
+		const id = `L-${Date.now().toString(36)}-1`;
+		const lock: Lock = {
+			id,
+			type,
+			title: `PCB ${type}`,
+			strength: 'hard',
+			anchor: { humanRef: 'PCB', fingerprint: { kind: 'board', name: geo.project || 'PCB' } as any },
+			expect,
+			provenance: { how: 'selection', by: 'user', at: nowIso(), note: '由当前 PCB 几何创建', role: access.role } as any,
+			subject: { kind: 'board', members: [{ ref: 'PCB', anchor: { humanRef: 'PCB', fingerprint: { kind: 'board', name: geo.project || 'PCB' } as any }, expect }] },
+		};
+
+		doc.locks.push(lock);
+		appendHistory(doc, { action: 'created', lockId: id, by: access.role, note: `PCB ${type}` });
+		const ok = await saveDoc(doc);
+		return { ok, msg: ok ? `已创建 ${type} 契约（${JSON.stringify(expect)}）` : '保存失败' };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `创建几何契约失败：${e?.message ?? e}` };
+	}
+}
+
+async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Record<string, string[]>, pcb?: any }): Promise<EvalRow[]> {
 	const rows: EvalRow[] = [];
 
 	for (const lock of doc.locks) {
@@ -1452,6 +1729,51 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 		const target = members.map(m => m.ref).filter(Boolean).join('+');
 		const base = { lockId: lock.id, type: lock.type, target, strength: lock.strength };
 		const kindOf = (members[0]?.anchor?.fingerprint as any)?.kind;
+
+		if (['envelope', 'mounting-hole', 'trace-width'].includes(lock.type)) {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+
+			const exp: any = lock.expect || {};
+			if (lock.type === 'envelope') {
+				if (!geo.bbox) { rows.push({ ...base, status: 'SKIP', detail: 'PCB 缺少外包络' }); continue; }
+				const tol = Number(exp.tolerance ?? 0.05);
+				const bad: string[] = [];
+				for (const [k, label] of [['width', '宽'], ['height', '高']] as const) {
+					const want = exp[k];
+					const got = geo.bbox[k];
+					if (want == null || got == null) continue;
+					if (Math.abs(got - want) > Math.abs(want) * tol + 1e-6) bad.push(`${label} ${want} → ${got}`);
+				}
+				rows.push(bad.length
+					? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
+					: { ...base, status: 'PASS', detail: `外包络 ${geo.bbox.width}×${geo.bbox.height} mm 在容差内` });
+				continue;
+			}
+			if (lock.type === 'mounting-hole') {
+				const hs = geo.mountingHoles || { count: 0, diameters: [] };
+				const bad: string[] = [];
+				if (Number(exp.count ?? 0) !== Number(hs.count)) bad.push(`安装孔数量 ${exp.count} → ${hs.count}`);
+				const ds: number[] = hs.diameters || [];
+				if (exp.minDiameter != null && ds.length && Math.min(...ds) < Number(exp.minDiameter) - 1e-6) bad.push(`孔径 ${Math.min(...ds)} < 下限 ${exp.minDiameter}`);
+				if (exp.maxDiameter != null && ds.length && Math.max(...ds) > Number(exp.maxDiameter) + 1e-6) bad.push(`孔径 ${Math.max(...ds)} > 上限 ${exp.maxDiameter}`);
+				rows.push(bad.length
+					? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
+					: { ...base, status: 'PASS', detail: `安装孔 ${hs.count} 个（孔径 ${ds.join('/')}）` });
+				continue;
+			}
+			if (lock.type === 'trace-width') {
+				const tw = geo.traceWidth;
+				if (!tw) { rows.push({ ...base, status: 'SKIP', detail: 'PCB 缺少线宽数据' }); continue; }
+				const bad: string[] = [];
+				if (exp.min != null && tw.min < Number(exp.min) - 1e-6) bad.push(`最小线宽 ${tw.min} < 下限 ${exp.min}`);
+				if (exp.max != null && tw.max > Number(exp.max) + 1e-6) bad.push(`最大线宽 ${tw.max} > 上限 ${exp.max}`);
+				rows.push(bad.length
+					? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
+					: { ...base, status: 'PASS', detail: `线宽区间 ${tw.min}~${tw.max} mm` });
+				continue;
+			}
+		}
 
 		if (lock.type === 'relation') {
 			const expr = String((lock.expect as any)?.expr || '').trim();
@@ -1497,32 +1819,45 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 				details.push(`${m.ref}: 未解析（${r.status}）`);
 				continue;
 			}
-			if (r.drift) {
+			// identity：按 constrain 决定比较哪些字段（未约束的漂移不算问题）
+			const exp: any = m.expect || {};
+			const cur = r.target as PartRec;
+			const constrain: string[] | undefined = Array.isArray(exp.constrain) ? exp.constrain : undefined;
+			const want = (field: string) => !constrain || constrain.includes(field);
+
+			const diffs: string[] = [];
+			let missingValue = false;
+
+			if (want('device') && exp.device && cur.device && exp.device !== cur.device) {
+				diffs.push(`型号 ${exp.device} → ${cur.device}`);
+			}
+			if (want('footprint') && exp.footprint && cur.footprint && exp.footprint !== cur.footprint) {
+				diffs.push(`封装 ${exp.footprint} → ${cur.footprint}`);
+			}
+			if (want('supplierId') && exp.supplierId && cur.supplierId && String(exp.supplierId) !== String(cur.supplierId)) {
+				diffs.push(`料号 ${exp.supplierId} → ${cur.supplierId}`);
+			}
+
+			if (want('value') && exp.value) {
+				if (cur.value && String(exp.value) !== String(cur.value)) diffs.push(`参数值 ${exp.value} → ${cur.value}`);
+			}
+			else if (want('value') && cur.value) {
+				missingValue = true;
+			}
+
+			if (want('params') && exp.params && cur.params) {
+				for (const k of Object.keys(exp.params)) {
+					const wantVal = exp.params[k];
+					const got = cur.params[k];
+					if (got !== undefined && String(got) !== String(wantVal)) diffs.push(`${k} ${wantVal} → ${got}`);
+				}
+			}
+
+			if (r.drift && !diffs.length && !constrain) {
 				if (lock.strength === 'advisory') hasWarn = true;
 				else hasFail = true;
 				details.push(`${m.ref}: 漂移（${r.detail ?? '型号/封装已变'}）`);
 				continue;
-			}
-
-			// identity：参数值与关键参数
-			const exp: any = m.expect || {};
-			const cur = r.target as PartRec;
-			const diffs: string[] = [];
-			let missingValue = false;
-
-			if (exp.value) {
-				if (cur.value && String(exp.value) !== String(cur.value)) diffs.push(`参数值 ${exp.value} → ${cur.value}`);
-			}
-			else if (cur.value) {
-				missingValue = true;
-			}
-
-			if (exp.params && cur.params) {
-				for (const k of Object.keys(exp.params)) {
-					const want = exp.params[k];
-					const got = cur.params[k];
-					if (got !== undefined && String(got) !== String(want)) diffs.push(`${k} ${want} → ${got}`);
-				}
 			}
 
 			if (diffs.length) {
@@ -1596,7 +1931,10 @@ export async function checkContract(): Promise<void> {
 			return;
 		}
 
-		const snapshot = await withSchematicPage(async () => readParts());
+		const snapshot: any = await withSchematicPage(async () => readParts());
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width'].includes(l.type))) {
+			snapshot.pcb = await readPcbGeometryAndReturn();
+		}
 		const rows = await evalRows(doc, snapshot);
 
 		const pass = rows.filter(r => r.status === 'PASS').length;
@@ -1708,6 +2046,11 @@ async function approveLock(lockId: string): Promise<{ ok: boolean, msg: string }
 	const doc = await loadDocAsync(info.uuid, info.name);
 	const lock = doc.locks.find(l => l.id === lockId);
 	if (!lock) return { ok: false, msg: `契约 ${lockId} 不存在` };
+
+	const access = currentAccess();
+	if (!allowed(access.role, 'approve', access.mode)) {
+		return { ok: false, msg: denyReason(access.role, 'approve') };
+	}
 
 	const members = subjectMembers(lock);
 	if (!members.length || !members[0].ref) return { ok: false, msg: '整板类契约不支持逐条批准' };
@@ -2119,6 +2462,12 @@ export async function selftest(designator?: string): Promise<any> {
 	getLockDetail,
 	getHistory,
 	parseRelationText,
+	setMyRole,
+	getLlmConfig,
+	setLlmConfig,
+	parseRelationSmart,
+	getPcbGeometry,
+	createGeometryContract,
 	runCheck,
 	setWorkMode,
 	setProjectFolder,

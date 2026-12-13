@@ -70,7 +70,7 @@ def mvp_types() -> list[ContractType]:
 # --------------------------------------------------------------------------
 register(ContractType(
     "identity", "C-01", "器件同一性", "F1", "S4", "P2", "G4", "hard", True,
-    required_expect=(), optional_expect=("device", "value", "footprint", "supplierId"),
+    required_expect=(), optional_expect=("device", "value", "footprint", "supplierId", "manufacturerId", "params", "constrain"),
     doc="型号/封装/参数/供应商不得变更；expect 至少给出一项比对字段。",
 ))
 register(ContractType(
@@ -92,6 +92,17 @@ register(ContractType(
 # --------------------------------------------------------------------------
 # F7 关联与约束
 # --------------------------------------------------------------------------
+register(ContractType(
+    "mounting-hole", "C-26", "安装孔", "F4", "S2", "P3", "G3", "hard", False,
+    required_expect=("count",), optional_expect=("minDiameter", "maxDiameter"),
+    doc="安装孔数量与孔径（mm）；由 PCB 几何读取，缺失时 SKIP。",
+))
+register(ContractType(
+    "trace-width", "C-27", "走线宽度", "F4", "S2", "P3", "G3", "hard", False,
+    required_expect=("min",), optional_expect=("max",),
+    doc="走线宽度下限/上限（mm）；由 PCB 线段读取，缺失时 SKIP。",
+))
+
 register(ContractType(
     "relation", "C-25", "关联性约束", "F7", "S3", "P3", "G3", "hard", True,
     required_expect=("expr",), optional_expect=("desc", "unit"),
@@ -217,3 +228,48 @@ register(ContractType(
     required_expect=("assert",), optional_expect=("source", "confidence", "applies"),
     doc="知识包产出的可执行断言；source/confidence 必填由知识包治理层保证。",
 ))
+
+
+# --------------------------------------------------------------------------
+# 标签体系：每个类型挂两个正交维度，便于筛选与组织
+#   domain    : electrical | mechanical | layout | manufacturing | process
+#   appliesTo : sch | net | pcb | bbox | bom | any
+# --------------------------------------------------------------------------
+TYPE_META: dict[str, tuple[str, str]] = {
+    "identity": ("electrical", "sch"),
+    "presence": ("electrical", "sch"),
+    "module": ("electrical", "sch"),
+    "attested": ("process", "any"),
+    "topology": ("electrical", "net"),
+    "membership": ("electrical", "net"),
+    "pin-assignment": ("electrical", "net"),
+    "interface": ("electrical", "net"),
+    "diff-pair": ("layout", "pcb"),
+    "length-budget": ("layout", "pcb"),
+    "power-tree": ("electrical", "sch"),
+    "decoupling": ("electrical", "net"),
+    "sequencing": ("electrical", "sch"),
+    "placement": ("layout", "pcb"),
+    "envelope": ("mechanical", "bbox"),
+    "mounting-hole": ("mechanical", "pcb"),
+    "trace-width": ("layout", "pcb"),
+    "stackup": ("manufacturing", "pcb"),
+    "keepout": ("layout", "pcb"),
+    "safety-spacing": ("layout", "pcb"),
+    "geometry-budget": ("mechanical", "bbox"),
+    "bom": ("manufacturing", "bom"),
+    "drc-baseline": ("manufacturing", "pcb"),
+    "erc-baseline": ("electrical", "sch"),
+    "note": ("process", "any"),
+    "claim": ("process", "any"),
+    "relation": ("electrical", "sch"),
+}
+
+
+def meta(type_id: str) -> dict[str, str]:
+    domain, applies_to = TYPE_META.get(type_id, ("process", "any"))
+    try:
+        family = get(type_id).family
+    except KeyError:
+        family = "F?"
+    return {"family": family, "domain": domain, "appliesTo": applies_to}
