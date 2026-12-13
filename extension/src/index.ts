@@ -1065,6 +1065,21 @@ async function locateLock(lockId: string): Promise<{ ok: boolean, msg: string }>
 	const des = lock.anchor.humanRef;
 	if (!des) return { ok: false, msg: '该契约没有位号锚点（整板类），无法定位到具体对象' };
 
+	// 快速路径：当前就在原理图页，直接选中 + 缩放（避免 openDocument 在消息回调里卡住）
+	try {
+		const cur = await eda.dmt_Schematic.getCurrentSchematicPageInfo();
+		if (cur) {
+			const comps = await eda.sch_PrimitiveComponent.getAll();
+			const hit = (comps || []).find((c: any) => c.designator === des);
+			if (hit?.primitiveId) {
+				await eda.sch_SelectControl.doSelectPrimitives([hit.primitiveId]);
+				try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
+				return { ok: true, msg: `已在原理图定位 ${des}` };
+			}
+		}
+	}
+	catch { /* 走完整流程 */ }
+
 	try {
 		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
 		if (pages.length) {
@@ -1141,6 +1156,9 @@ async function handlePanelMessage(ev: any): Promise<void> {
 	const d = ev?.data;
 	if (!d || d.__cc !== 1) return;
 	const src = ev.source;
+	void eda.sys_Storage.setExtensionUserConfig(
+		'cc:panel:last', JSON.stringify({ type: d.type, stage: 'received', at: Date.now() }),
+	).catch(() => undefined);
 	const reply = (type: string, payload: any) => {
 		try { src?.postMessage?.({ __cc: 1, type, payload }, '*'); }
 		catch { /* ignore */ }
@@ -1168,7 +1186,11 @@ async function handlePanelMessage(ev: any): Promise<void> {
 
 			let r: { ok: boolean, msg: string };
 			try {
-				r = await locateLock(String(d.lockId));
+				r = await Promise.race([
+					locateLock(String(d.lockId)),
+					new Promise<{ ok: boolean, msg: string }>(resolve =>
+						setTimeout(() => resolve({ ok: false, msg: '定位超时（6s），请重试或先打开原理图页' }), 6000)),
+				]);
 			}
 			catch (e: any) {
 				r = { ok: false, msg: `定位失败：${e?.message ?? e}` };

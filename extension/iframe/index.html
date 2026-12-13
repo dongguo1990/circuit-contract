@@ -169,10 +169,15 @@
     });
 
     // 行点击 → 定位
+    let locateTimer = null;
     window.ccLocate = function (id) {
       const st = document.getElementById('status');
       if (st) st.textContent = '  → 正在定位 ' + id;
       send({ type: 'locate', lockId: id });
+      if (locateTimer) clearTimeout(locateTimer);
+      locateTimer = setTimeout(() => {
+        if (st) st.textContent = '  → 未收到扩展响应（请把这句话告诉我）';
+      }, 2500);
     };
 
     document.addEventListener('click', e => {
@@ -185,6 +190,7 @@
       if (!d || d.__cc !== 1) return;
       if (d.type === 'located') {
         const st = document.getElementById('status');
+        if (locateTimer) { clearTimeout(locateTimer); locateTimer = null; }
         if (st) st.textContent = '  → ' + (d.payload && d.payload.msg ? d.payload.msg : '完成');
       }
     });
