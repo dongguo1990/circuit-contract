@@ -2,6 +2,17 @@
 
 所有版本对应真实提交，可用于复盘开发过程。
 
+## v0.4.9 · 修复面板脚本崩溃导致"连接中"（2026-12-13）
+
+- **根因**：0.4.6 把 `btnCheck`/`btnHistory` 换成 `onclick=reload` 时去掉了 id，脚本仍执行 `$('btnCheck').addEventListener` → 空指针异常 → 后续 `modeTag` 与 `hello()` 全不执行，面板永远停在"连接中"
+- 改为取到元素再绑定（判空），并加 `window.onerror`：任何脚本异常直接显示在头部标签与状态行
+- 版本标签便于确认页面版本
+
+## v0.4.8 · 面板窗口强制重开 + 版本标签（2026-12-13）
+
+- `openIFrame` 同 id 只是把旧窗口显示出来，不会重新加载 HTML → 改装前先 `closeIFrame` 再打开
+- 面板头部增加版本标签，避免"改了没生效"的误判
+
 ## v0.4.7 · 探测面板直连父窗口（2026-12-13）
 
 - `SYS_IFrame` 只有 open/close/hide/show/modify，**没有消息 API**；此前的 postMessage 属于未承诺行为
