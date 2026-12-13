@@ -792,6 +792,22 @@ async function commitLocks(
 			appendHistory(doc, { action: 'promoted', lockId: fromNote.id, by: 'human', note: '人工锁定提升强度' });
 			continue;
 		}
+		// 已有同源人工契约：就地更新（保留 id 与理由，避免"重锁一次理由就没了"）
+		const manual = same.find(l => l.provenance.how !== 'annotation');
+		if (manual) {
+			const stampNow = nowIso();
+			manual.strength = lock.strength;
+			manual.anchor = lock.anchor;
+			manual.expect = lock.expect;
+			manual.provenance = {
+				...manual.provenance,
+				at: stampNow,
+				note: manual.provenance.note || lock.provenance.note || '',
+			};
+			appendHistory(doc, { action: 'updated', lockId: manual.id, by: 'human', note: `${p.designator} ${type} 重新锁定` });
+			continue;
+		}
+
 		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === p.designator && l.type === type));
 		doc.locks.push(lock);
 		appendHistory(doc, { action: 'created', lockId: lock.id, by: 'human', note: `${p.designator} ${type}` });
