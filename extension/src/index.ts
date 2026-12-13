@@ -18,7 +18,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.5.3';
+const CC_VERSION = '0.5.4';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -105,7 +105,14 @@ function panelPayload(doc: ContractDoc, project: string): PanelPayload {
 		soft: locks.filter(l => l.strength === 'soft').length,
 		advisory: locks.filter(l => l.strength === 'advisory').length,
 	};
-	return { project, generatedAt: fmtTime(nowIso()), locks, counts };
+	let lastAction: any = null;
+	try {
+		const raw = eda.sys_Storage.getExtensionUserConfig('cc:panel:last');
+		lastAction = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+	}
+	catch { lastAction = null; }
+
+	return { project, generatedAt: fmtTime(nowIso()), version: CC_VERSION, locks, counts, lastAction };
 }
 
 async function replyPanel(source: any): Promise<void> {
