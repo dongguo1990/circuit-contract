@@ -5,36 +5,39 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>CircuitContract · 电路契约</title>
 <style>
-  :root {
-    --bg: #1b1d21; --panel: #23262b; --line: #33373d; --fg: #e6e8ea;
-    --dim: #9aa0a6; --accent: #4c9ffe; --ok: #48b881; --warn: #d9a441; --fail: #e05c5c;
-  }
+  :root { --bg:#1b1d21; --panel:#23262b; --line:#33373d; --fg:#e6e8ea; --dim:#9aa0a6; --accent:#4c9ffe; --ok:#48b881; --warn:#d9a441; --fail:#e05c5c; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif; height: 100vh; display: flex; flex-direction: column; }
-  header { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
-  header h1 { font-size: 14px; margin: 0; font-weight: 600; }
-  .tag { font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
-  .tag.ok { color: var(--ok); border-color: var(--ok); }
-  nav { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
-  nav button { background: none; border: none; color: var(--dim); padding: 7px 12px; cursor: pointer; border-bottom: 2px solid transparent; font-size: 13px; }
-  nav button.active { color: var(--fg); border-bottom-color: var(--accent); }
-  main { flex: 1; overflow: auto; padding: 14px; }
-  section { display: none; }
-  section.active { display: block; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 12.5px; vertical-align: top; }
-  th { color: var(--dim); font-weight: 500; }
-  .badge { font-size: 11px; padding: 1px 7px; border-radius: 8px; border: 1px solid; white-space: nowrap; }
-  .hard { color: var(--fail); border-color: var(--fail); }
-  .soft { color: var(--warn); border-color: var(--warn); }
-  .adv { color: var(--dim); border-color: var(--line); }
-  .empty { color: var(--dim); text-align: center; padding: 36px 0; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
-  .row { display: flex; justify-content: space-between; padding: 5px 0; color: var(--dim); }
-  .row b { color: var(--fg); font-weight: 500; }
-  footer { padding: 8px 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11.5px; }
-  code { background: #2b2f35; padding: 1px 5px; border-radius: 4px; }
-  .note { color: var(--dim); font-size: 11.5px; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.6 "Segoe UI","Microsoft YaHei",sans-serif; height:100vh; display:flex; flex-direction:column; }
+  header { padding:10px 14px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:14px; margin:0; font-weight:600; }
+  .tag { font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:10px; padding:1px 8px; }
+  .tag.ok { color:var(--ok); border-color:var(--ok); }
+  nav { display:flex; gap:4px; padding:8px 12px 0; border-bottom:1px solid var(--line); }
+  nav button { background:none; border:none; color:var(--dim); padding:7px 12px; cursor:pointer; border-bottom:2px solid transparent; font-size:13px; }
+  nav button.active { color:var(--fg); border-bottom-color:var(--accent); }
+  main { flex:1; overflow:auto; padding:14px; }
+  section { display:none; } section.active { display:block; }
+  table { width:100%; border-collapse:collapse; }
+  th,td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); font-size:12.5px; vertical-align:top; }
+  th { color:var(--dim); font-weight:500; }
+  tbody tr.clickable { cursor:pointer; }
+  tbody tr.clickable:hover { background:#282c32; }
+  .badge { font-size:11px; padding:1px 7px; border-radius:8px; border:1px solid; white-space:nowrap; }
+  .hard { color:var(--fail); border-color:var(--fail); }
+  .soft { color:var(--warn); border-color:var(--warn); }
+  .adv  { color:var(--dim); border-color:var(--line); }
+  .pass { color:var(--ok); border-color:var(--ok); }
+  .warn { color:var(--warn); border-color:var(--warn); }
+  .fail { color:var(--fail); border-color:var(--fail); }
+  .empty { color:var(--dim); text-align:center; padding:28px 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:12px; }
+  .row { display:flex; justify-content:space-between; padding:5px 0; color:var(--dim); }
+  .row b { color:var(--fg); font-weight:500; }
+  footer { padding:8px 14px; border-top:1px solid var(--line); color:var(--dim); font-size:11.5px; }
+  code { background:#2b2f35; padding:1px 5px; border-radius:4px; }
+  button.act { background:#2f3b4d; color:var(--fg); border:1px solid #3d4b60; border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }
+  button.act:hover { background:#3a4a61; }
+  .small { font-size:11.5px; color:var(--dim); }
 </style>
 </head>
 <body>
@@ -53,98 +56,139 @@
 
   <main>
     <section id="locks" class="active">
+      <p class="small">点击任意一行 → 在画布上定位该对象（原理图优先，其次 PCB）。</p>
       <table>
         <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th></tr></thead>
-        <tbody id="lockRows">
-          <tr><td colspan="6" class="empty">等待扩展回传数据…</td></tr>
-        </tbody>
+        <tbody id="lockRows"><tr><td colspan="6" class="empty">等待扩展回传数据…</td></tr></tbody>
       </table>
     </section>
 
     <section id="review">
-      <div class="card">
-        <h3 style="margin:0 0 8px;font-size:13px">变更审阅</h3>
-        <div class="row"><span>状态</span><b>W3 接入引擎后开放</b></div>
-        <div class="row"><span>用途</span><b>违规列表 + 点击定位 + 修复建议</b></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+        <button class="act" id="btnCheck">运行检查</button>
+        <span class="small" id="checkAt"></span>
       </div>
-      <p class="empty">当前面板只读展示契约；判定仍走菜单「检查契约」。</p>
+      <table>
+        <thead><tr><th>状态</th><th>契约</th><th>对象</th><th>说明</th><th></th></tr></thead>
+        <tbody id="checkRows"><tr><td colspan="5" class="empty">点「运行检查」开始</td></tr></tbody>
+      </table>
     </section>
 
     <section id="approve">
-      <div class="card">
-        <h3 style="margin:0 0 8px;font-size:13px">审批</h3>
-        <div class="row"><span>基线更新</span><b>菜单「用当前状态更新契约基线」</b></div>
-        <div class="row"><span>记录</span><b>provenance.note 追加 promoted@时间</b></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+        <button class="act" id="btnHistory">刷新时间线</button>
+        <span class="small">批准动作会写入 provenance 与 history，可追溯</span>
       </div>
-      <p class="empty">W3 起在面板内完成审批时间线。</p>
+      <div id="timeline"><p class="empty">点「刷新时间线」加载</p></div>
     </section>
 
     <section id="knowledge">
       <div class="card">
-        <h3 style="margin:0 0 8px;font-size:13px">知识包</h3>
         <div class="row"><span>状态</span><b>设计中</b></div>
         <div class="row"><span>首批</span><b>电源 / 复位 / 时钟 / 接口 / 结构</b></div>
       </div>
-      <p class="empty">知识包默认 advisory，逐条可升级。</p>
+      <p class="empty">知识包默认 advisory，逐条可升级为 soft/hard。</p>
     </section>
   </main>
 
   <footer id="footer">数据来源：扩展实时回传（postMessage）</footer>
 
   <script>
-    const connTag = document.getElementById('connTag');
-    const countTag = document.getElementById('countTag');
-    const rows = document.getElementById('lockRows');
-    const footer = document.getElementById('footer');
+    const $ = id => document.getElementById(id);
+    const connTag = $('connTag'), countTag = $('countTag'), lockRows = $('lockRows'),
+          checkRows = $('checkRows'), checkAt = $('checkAt'), timeline = $('timeline'), footer = $('footer');
     let gotData = false;
 
-    function esc(s) {
-      return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+    const send = msg => { try { parent.postMessage(Object.assign({ __cc:1 }, msg), '*'); } catch (e) {} };
+
+    function strengthBadge(s) {
+      const cls = s === 'hard' ? 'hard' : (s === 'soft' ? 'soft' : 'adv');
+      return '<span class="badge ' + cls + '">' + esc(s) + '</span>';
+    }
+    function statusBadge(s) {
+      const cls = s === 'PASS' ? 'pass' : (s === 'WARN' ? 'warn' : (s === 'FAIL' ? 'fail' : 'adv'));
+      return '<span class="badge ' + cls + '">' + esc(s) + '</span>';
     }
 
-    function render(payload) {
+    function renderLocks(payload) {
       gotData = true;
       const locks = payload.locks || [];
-      const c = payload.counts || { total: 0, hard: 0, soft: 0, advisory: 0 };
+      const c = payload.counts || {};
       connTag.textContent = payload.error ? '未连接' : '已连接';
       connTag.className = 'tag ' + (payload.error ? '' : 'ok');
-      countTag.textContent = '契约 ' + c.total + ' · hard ' + c.hard + ' · soft ' + c.soft + ' · advisory ' + c.advisory;
+      countTag.textContent = '契约 ' + (c.total||0) + ' · hard ' + (c.hard||0) + ' · soft ' + (c.soft||0) + ' · advisory ' + (c.advisory||0);
 
       if (!locks.length) {
-        rows.innerHTML = '<tr><td colspan="6" class="empty">当前工程还没有契约：回到编辑器用「一键锁定」或「契约考古：扫描注记」创建</td></tr>';
+        lockRows.innerHTML = '<tr><td colspan="6" class="empty">当前工程还没有契约：回到编辑器用「一键锁定」或「契约考古：扫描注记」创建</td></tr>';
       } else {
-        rows.innerHTML = locks.map(l => {
-          const cls = l.strength === 'hard' ? 'hard' : (l.strength === 'soft' ? 'soft' : 'adv');
-          return '<tr>'
-            + '<td><code>' + esc(l.id) + '</code></td>'
-            + '<td>' + esc(l.type) + '</td>'
-            + '<td>' + esc(l.target || '') + '</td>'
-            + '<td><span class="badge ' + cls + '">' + esc(l.strength) + '</span></td>'
-            + '<td>' + esc(l.how || '') + '</td>'
-            + '<td class="note">' + esc((l.note || '').slice(0, 120)) + '</td>'
-            + '</tr>';
-        }).join('');
+        lockRows.innerHTML = locks.map(l =>
+          '<tr class="clickable" data-id="' + esc(l.id) + '">'
+          + '<td><code>' + esc(l.id) + '</code></td>'
+          + '<td>' + esc(l.type) + '</td>'
+          + '<td>' + esc(l.target || '') + '</td>'
+          + '<td>' + strengthBadge(l.strength) + '</td>'
+          + '<td>' + esc(l.how || '') + '</td>'
+          + '<td class="small">' + esc((l.note || '').slice(0, 140)) + '</td></tr>'
+        ).join('');
       }
-      footer.textContent = '工程：' + (payload.project || '(未命名)') + ' · 生成于 ' + (payload.generatedAt || '') + ' · 共 ' + c.total + ' 条';
+      footer.textContent = '工程：' + (payload.project || '(未命名)') + ' · 生成于 ' + (payload.generatedAt || '') + ' · 共 ' + (c.total||0) + ' 条';
+    }
+
+    function renderCheck(payload) {
+      const rows = payload.rows || [];
+      checkAt.textContent = '检查于 ' + (payload.at || '');
+      if (!rows.length) { checkRows.innerHTML = '<tr><td colspan="5" class="empty">没有可检查的契约</td></tr>'; return; }
+      checkRows.innerHTML = rows.map(r =>
+        '<tr class="clickable" data-id="' + esc(r.lockId) + '">'
+        + '<td>' + statusBadge(r.status) + '</td>'
+        + '<td><code>' + esc(r.lockId) + '</code></td>'
+        + '<td>' + esc(r.target || '') + '</td>'
+        + '<td class="small">' + esc(r.detail || '') + '</td>'
+        + '<td>' + ((r.status === 'FAIL' || r.status === 'WARN')
+            ? '<button class="act" data-approve="' + esc(r.lockId) + '">批准</button>' : '') + '</td></tr>'
+      ).join('');
+    }
+
+    function renderHistory(payload) {
+      const evs = (payload.events || []).slice().reverse();
+      if (!evs.length) { timeline.innerHTML = '<p class="empty">还没有历史记录</p>'; return; }
+      timeline.innerHTML = '<table><thead><tr><th>时间</th><th>动作</th><th>契约</th><th>说明</th></tr></thead><tbody>'
+        + evs.map(e => '<tr><td>' + esc((e.at || '').replace('T', ' ').slice(0, 19)) + '</td><td>' + esc(e.action)
+          + '</td><td><code>' + esc(e.lockId || '') + '</code></td><td class="small">' + esc(e.note || '') + '</td></tr>').join('')
+        + '</tbody></table>';
     }
 
     window.addEventListener('message', ev => {
       const d = ev.data;
       if (!d || d.__cc !== 1) return;
-      if (d.type === 'data') render(d.payload || {});
+      if (d.type === 'data') renderLocks(d.payload || {});
+      else if (d.type === 'checkResult') renderCheck(d.payload || {});
+      else if (d.type === 'history') renderHistory(d.payload || {});
+      else if (d.type === 'located' && d.payload && !d.payload.ok) { /* toast 由扩展弹 */ }
     });
 
-    // 握手：告诉扩展"我准备好了"
-    function hello() {
-      try { parent.postMessage({ __cc: 1, type: 'hello' }, '*'); } catch (e) {}
-    }
+    // 行点击 → 定位
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('[data-approve]');
+      if (btn) { e.stopPropagation(); send({ type: 'approve', lockId: btn.getAttribute('data-approve') }); return; }
+      const tr = e.target.closest('tr[data-id]');
+      if (tr) send({ type: 'locate', lockId: tr.getAttribute('data-id') });
+    });
+
+    $('btnCheck').addEventListener('click', () => {
+      checkRows.innerHTML = '<tr><td colspan="5" class="empty">检查中…</td></tr>';
+      send({ type: 'check' });
+    });
+    $('btnHistory').addEventListener('click', () => send({ type: 'history' }));
+
+    function hello() { send({ type: 'hello' }); }
     hello();
     setTimeout(hello, 200);
     setTimeout(() => {
       if (!gotData) {
-        connTag.textContent = '未连接（显示为空）';
-        connTag.className = 'tag';
-        rows.innerHTML = '<tr><td colspan="6" class="empty">没有收到扩展回传的数据。<br/>请确认扩展已启用，并重新打开本面板。</td></tr>';
+        connTag.textContent = '未连接';
+        lockRows.innerHTML = '<tr><td colspan="6" class="empty">没有收到扩展回传的数据。<br/>请确认扩展已启用，并重新打开本面板。</td></tr>';
         footer.textContent = '如持续无数据：关闭面板 → 菜单重新打开';
       }
     }, 2500);
@@ -155,6 +199,7 @@
         document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
         btn.classList.add('active');
         document.getElementById(btn.dataset.tab).classList.add('active');
+        if (btn.dataset.tab === 'approve') send({ type: 'history' });
       });
     });
   </script>

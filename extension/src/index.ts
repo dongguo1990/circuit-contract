@@ -40,12 +40,21 @@ interface Lock {
 	provenance: { how: string; by?: string; at?: string; note?: string }
 }
 
+interface HistoryEvent {
+	at: string
+	action: string
+	lockId?: string
+	by?: string
+	note?: string
+}
+
 interface ContractDoc {
 	schema: string
 	project: { uuid: string; name: string }
 	locks: Lock[]
 	waivers: any[]
 	updatedAt?: string
+	history?: HistoryEvent[]
 }
 
 interface PartRec {
@@ -104,15 +113,7 @@ function setupPanelBridge(): void {
 	g.__ccBridgeReady = true;
 	try {
 		g.addEventListener?.('message', (ev: any) => {
-			const d = ev?.data;
-			if (!d || d.__cc !== 1) return;
-			if (d.type === 'hello') {
-				void eda.sys_Storage.setExtensionUserConfig('cc:panel:hello', JSON.stringify({ at: Date.now() })).catch(() => undefined);
-				void replyPanel(ev.source);
-			}
-			else if (d.type === 'request') {
-				void replyPanel(ev.source);
-			}
+			void handlePanelMessage(ev);
 		});
 	}
 	catch { /* 非浏览器环境忽略 */ }
@@ -716,10 +717,12 @@ async function commitLocks(
 				at: stampNow,
 				note: `${fromNote.provenance.note ?? ''} | promoted@${stampNow}`.trim(),
 			};
+			appendHistory(doc, { action: 'promoted', lockId: fromNote.id, by: 'human', note: '人工锁定提升强度' });
 			continue;
 		}
 		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === p.designator && l.type === type));
 		doc.locks.push(lock);
+		appendHistory(doc, { action: 'created', lockId: lock.id, by: 'human', note: `${p.designator} ${type}` });
 	}
 
 	try {
@@ -912,6 +915,7 @@ async function applyLockAction(info: ProjectRef, id: string, action: string): Pr
 				(yes: boolean) => {
 					if (!yes) return;
 					doc.locks = doc.locks.filter(l => l.id !== id);
+					appendHistory(doc, { action: 'deleted', lockId: id, by: 'human' });
 					void saveAndToast(doc, `已删除 ${id}，剩余 ${doc.locks.length} 条`);
 				},
 			);
@@ -921,89 +925,86 @@ async function applyLockAction(info: ProjectRef, id: string, action: string): Pr
 		eda.sys_ToastMessage.showMessage(`操作失败：${err?.message ?? err}`, 'error');
 	}
 }
+// ---------------------------------------------------------------------------
+// 判定（供菜单与面板共用）
+// ---------------------------------------------------------------------------
+type EvalStatus = 'PASS' | 'WARN' | 'FAIL' | 'UNRESOLVED' | 'SKIP';
+
+interface EvalRow {
+	lockId: string
+	type: string
+	target: string
+	strength: string
+	status: EvalStatus
+	detail: string
+}
+
+async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Record<string, string[]> }): Promise<EvalRow[]> {
+	const rows: EvalRow[] = [];
+	for (const lock of doc.locks) {
+		if ((lock as any).enabled === false) continue;
+		const kind = (lock.anchor.fingerprint as any).kind;
+		const target = lock.anchor.humanRef ?? '';
+		const base = { lockId: lock.id, type: lock.type, target, strength: lock.strength };
+
+		if (kind === 'part') {
+			const r = resolvePart(lock, snapshot.parts);
+			if (!r.target) {
+				rows.push({ ...base, status: 'UNRESOLVED', detail: `锚点未解析（${r.status}）` });
+				continue;
+			}
+			if (r.drift) {
+				const advisory = lock.strength === 'advisory';
+				rows.push({ ...base, status: advisory ? 'WARN' : 'FAIL', detail: `指纹漂移：${r.detail ?? '型号/封装已变'}` });
+				continue;
+			}
+			rows.push({ ...base, status: 'PASS', detail: '型号/封装一致' });
+		}
+		else if (kind === 'net') {
+			const r = resolveNet(lock, snapshot.nets);
+			if (!r.target) {
+				rows.push({ ...base, status: 'UNRESOLVED', detail: `锚点未解析（${r.status}）` });
+				continue;
+			}
+			if (r.drift) {
+				const advisory = lock.strength === 'advisory';
+				rows.push({ ...base, status: advisory ? 'WARN' : 'FAIL', detail: '端点集合已变' });
+				continue;
+			}
+			rows.push({ ...base, status: 'PASS', detail: '端点集合一致' });
+		}
+		else {
+			rows.push({ ...base, status: 'SKIP', detail: 'board 类判定待接引擎' });
+		}
+	}
+	return rows;
+}
+
 export async function checkContract(): Promise<void> {
 	try {
 		const info = await projectInfo();
 		const doc = await loadDocAsync(info.uuid, info.name);
 		if (!doc.locks.length) {
-			eda.sys_ToastMessage.showMessage('没有契约可检查。升级/重装扩展可能读不到旧配置：请选中对象用「一键锁定」重建，或用「从文件导入契约…」恢复备份。', 'warn');
+			eda.sys_ToastMessage.showMessage('没有契约可检查。请选中对象用「一键锁定」重建，或用「从文件导入契约…」恢复备份。', 'warn');
 			return;
 		}
 
 		const snapshot = await withSchematicPage(async () => readParts());
+		const rows = await evalRows(doc, snapshot);
 
-		let pass = 0;
-		let warn = 0;
-		let fail = 0;
-		let unresolved = 0;
-		const failures: string[] = [];
-		const warnings: string[] = [];
+		const pass = rows.filter(r => r.status === 'PASS').length;
+		const warn = rows.filter(r => r.status === 'WARN').length;
+		const fail = rows.filter(r => r.status === 'FAIL').length;
+		const unresolved = rows.filter(r => r.status === 'UNRESOLVED').length;
+		const skip = rows.filter(r => r.status === 'SKIP').length;
 
-		for (const lock of doc.locks) {
-			if ((lock as any).enabled === false) continue;
-			const kind = (lock.anchor.fingerprint as any).kind;
-
-			if (kind === 'part') {
-				const r = resolvePart(lock, snapshot.parts);
-				if (!r.target) {
-					unresolved++;
-					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 锚点未解析（${r.status}）`);
-					continue;
-				}
-				if (r.drift) {
-					if (lock.strength === 'advisory') {
-						warn++;
-						warnings.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 指纹漂移（advisory，仅提示）：${r.detail ?? '型号/封装已变'}`);
-					}
-					else {
-						fail++;
-						failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 指纹漂移（${r.detail ?? '型号/封装已变'}）`);
-					}
-					continue;
-				}
-				pass++;
-			}
-			else if (kind === 'net') {
-				const r = resolveNet(lock, snapshot.nets);
-				if (!r.target) {
-					unresolved++;
-					failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 锚点未解析（${r.status}）`);
-					continue;
-				}
-				if (r.drift) {
-					if (lock.strength === 'advisory') {
-						warn++;
-						warnings.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 端点集合已变（advisory，仅提示）`);
-					}
-					else {
-						fail++;
-						failures.push(`${lock.id} ${lock.type} ${lock.anchor.humanRef}: 端点集合已变`);
-					}
-					continue;
-				}
-				pass++;
-			}
-			else {
-				pass++; // board 类：W3 接引擎
-			}
-		}
-
-		const pairs = new Map<string, number>();
-		for (const l of doc.locks) {
-			const key = `${l.anchor.humanRef ?? ''}|${l.type}`;
-			pairs.set(key, (pairs.get(key) ?? 0) + 1);
-		}
-		const dupGroups = [...pairs.values()].filter(n => n > 1).length;
-
-		const head = `PASS ${pass} / WARN ${warn} / FAIL ${fail} / 未解析 ${unresolved}（共 ${doc.locks.length} 条）`;
-		if (fail || unresolved || warn) {
-			const tail: string[] = [];
-			if (unresolved) tail.push('未解析必须按 INCOMPLETE 处理，不得当作 PASS。');
-			if (dupGroups) tail.push(`提示：检测到 ${dupGroups} 组重复契约（同位号同类型），可用「更新契约基线」或「契约列表」清理。`);
-			const lines = [...failures, ...warnings];
+		const head = `PASS ${pass} / WARN ${warn} / FAIL ${fail} / 未解析 ${unresolved} / SKIP ${skip}（共 ${doc.locks.length} 条）`;
+		const problems = rows.filter(r => r.status === 'FAIL' || r.status === 'UNRESOLVED' || r.status === 'WARN');
+		if (problems.length) {
 			eda.sys_Dialog.showInformationMessage(
-				`${head}\n\n${lines.slice(0, 12).join('\n')}${lines.length > 12 ? `\n… 共 ${lines.length} 条` : ''}`
-				+ (tail.length ? `\n\n${tail.join('\n')}` : ''),
+				`${head}\n\n` + problems.slice(0, 12).map(r => `${r.lockId} ${r.type} ${r.target}: ${r.detail}`).join('\n')
+				+ (problems.length > 12 ? `\n… 共 ${problems.length} 条` : '')
+				+ '\n\n提示：可在「打开契约面板」的「变更审阅」里逐条点击定位。',
 				'契约检查结果',
 			);
 		}
@@ -1017,6 +1018,145 @@ export async function checkContract(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// 面板动作：定位 / 批准 / 历史
+// ---------------------------------------------------------------------------
+function appendHistory(doc: ContractDoc, ev: Omit<HistoryEvent, 'at'>): void {
+	if (!doc.history) doc.history = [];
+	doc.history.push({ at: nowIso(), ...ev });
+	if (doc.history.length > 200) doc.history = doc.history.slice(-200);
+}
+
+/** 在画布上定位某条契约的对象（原理图优先，其次 PCB）。 */
+async function locateLock(lockId: string): Promise<{ ok: boolean, msg: string }> {
+	const info = await projectInfo();
+	const doc = await loadDocAsync(info.uuid, info.name);
+	const lock = doc.locks.find(l => l.id === lockId);
+	if (!lock) return { ok: false, msg: `契约 ${lockId} 不存在` };
+	const des = lock.anchor.humanRef;
+	if (!des) return { ok: false, msg: '该契约没有位号锚点（整板类），无法定位到具体对象' };
+
+	try {
+		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+		if (pages.length) {
+			const tab = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
+			await eda.dmt_EditorControl.activateDocument(tab);
+			await eda.dmt_EditorControl.waitForDocumentReady(tab, 15000);
+			const comps = await eda.sch_PrimitiveComponent.getAll();
+			const hit = (comps || []).find((c: any) => c.designator === des);
+			if (hit?.primitiveId) {
+				await eda.sch_SelectControl.doSelectPrimitives([hit.primitiveId]);
+				try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
+				return { ok: true, msg: `已在原理图定位 ${des}` };
+			}
+		}
+	}
+	catch { /* 转到 PCB */ }
+
+	try {
+		const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+		if (!pcbs.length) return { ok: false, msg: '工程里没有 PCB，且原理图里找不到该对象' };
+		const tab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+		await eda.dmt_EditorControl.activateDocument(tab);
+		await eda.dmt_EditorControl.waitForDocumentReady(tab, 15000);
+		const comps = await eda.pcb_PrimitiveComponent.getAll();
+		const hit = (comps || []).find((c: any) => (c.designator || c.attributes?.Designator) === des);
+		if (hit?.primitiveId) {
+			await eda.pcb_SelectControl.doSelectPrimitives([hit.primitiveId]);
+			try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
+			return { ok: true, msg: `已在 PCB 定位 ${des}` };
+		}
+	}
+	catch (e: any) {
+		return { ok: false, msg: `定位失败：${e?.message ?? e}` };
+	}
+
+	return { ok: false, msg: `画布上没找到 ${des}` };
+}
+
+/** 用当前状态批准单条契约的基线（人会签动作）。 */
+async function approveLock(lockId: string): Promise<{ ok: boolean, msg: string }> {
+	const info = await projectInfo();
+	const doc = await loadDocAsync(info.uuid, info.name);
+	const lock = doc.locks.find(l => l.id === lockId);
+	if (!lock) return { ok: false, msg: `契约 ${lockId} 不存在` };
+	const des = lock.anchor.humanRef;
+	if (!des) return { ok: false, msg: '整板类契约不支持逐条批准' };
+
+	const parts = await withSchematicPage(async () => (await readParts()).parts);
+	const part = parts.find(p => p.designator === des);
+	if (!part) return { ok: false, msg: `找不到 ${des}` };
+
+	const now = nowIso();
+	lock.anchor.fingerprint = {
+		kind: 'part',
+		device: part.device,
+		...(part.footprint ? { footprint: part.footprint } : {}),
+	} as any;
+	if (part.uniqueId) lock.anchor.stable = { uniqueId: part.uniqueId, primitiveId: part.primitiveId };
+	lock.expect = {
+		...lock.expect,
+		device: part.device,
+		...(part.footprint ? { footprint: part.footprint } : {}),
+		...(part.supplierId ? { supplierId: part.supplierId } : {}),
+	};
+	lock.provenance = { ...lock.provenance, at: now, note: `${lock.provenance.note ?? ''} | approved@${now}`.trim() };
+	appendHistory(doc, { action: 'approved', lockId, by: 'human', note: `基线更新为 ${part.device}` });
+
+	const ok = await saveDoc(doc);
+	return { ok, msg: ok ? `已批准 ${lockId}` : '保存失败' };
+}
+
+/** 面板消息统一分发（iframe → 扩展）。 */
+async function handlePanelMessage(ev: any): Promise<void> {
+	const d = ev?.data;
+	if (!d || d.__cc !== 1) return;
+	const src = ev.source;
+	const reply = (type: string, payload: any) => {
+		try { src?.postMessage?.({ __cc: 1, type, payload }, '*'); }
+		catch { /* ignore */ }
+	};
+
+	try {
+		if (d.type === 'hello') {
+			void eda.sys_Storage.setExtensionUserConfig('cc:panel:hello', JSON.stringify({ at: Date.now() })).catch(() => undefined);
+			await replyPanel(src);
+			return;
+		}
+		if (d.type === 'request') { await replyPanel(src); return; }
+
+		if (d.type === 'check') {
+			const info = await projectInfo();
+			const doc = await loadDocAsync(info.uuid, info.name);
+			const snapshot = await withSchematicPage(async () => readParts());
+			const rows = await evalRows(doc, snapshot);
+			reply('checkResult', { at: fmtTime(nowIso()), rows });
+			return;
+		}
+		if (d.type === 'locate') {
+			const r = await locateLock(String(d.lockId));
+			reply('located', r);
+			eda.sys_ToastMessage.showMessage(r.msg, r.ok ? 'success' : 'warn');
+			return;
+		}
+		if (d.type === 'approve') {
+			const r = await approveLock(String(d.lockId));
+			reply('approved', r);
+			eda.sys_ToastMessage.showMessage(r.msg, r.ok ? 'success' : 'error');
+			await replyPanel(src);
+			return;
+		}
+		if (d.type === 'history') {
+			const info = await projectInfo();
+			const doc = await loadDocAsync(info.uuid, info.name);
+			reply('history', { events: doc.history || [] });
+			return;
+		}
+	}
+	catch (e: any) {
+		reply('error', { msg: String(e?.message ?? e) });
+	}
+}
+
 // 4. 自检（远程排障用：一次性验证工程读取 / 存储 / 抽取三条链路）
 // ---------------------------------------------------------------------------
 export async function diagnose(): Promise<void> {
@@ -1131,6 +1271,7 @@ export async function rebaseline(): Promise<void> {
 						...(part.supplierId ? { supplierId: part.supplierId } : {}),
 					};
 					lock.provenance = { ...lock.provenance, at: now, note: `${lock.provenance.note ?? ''} | rebaseline@${now}`.trim() };
+					appendHistory(doc, { action: 'approved', lockId: lock.id, by: 'human', note: '更新基线（批量）' });
 				}
 				const ok = await saveDoc(doc);
 				eda.sys_ToastMessage.showMessage(
@@ -1249,6 +1390,8 @@ export async function selftest(designator?: string): Promise<any> {
 
 /** 供 CLI 自测调用：把关键函数挂到 globalThis（仅本扩展上下文可见）。 */
 (globalThis as any).__cc = {
+	locateLock,
+	approveLock,
 	lockSelectionQuick,
 	selftest,
 	loadDocAsync,
@@ -1379,6 +1522,7 @@ export async function applyAnnotationProposals(indices?: number[]): Promise<{ ap
 		}
 		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === part.designator && l.type === p.type));
 		doc.locks.push(lock);
+		appendHistory(doc, { action: 'mined', lockId: id, by: 'human', note: `注记挖掘：${p.source.text.slice(0, 40)}` });
 		applied++;
 	}
 
