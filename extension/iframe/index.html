@@ -94,6 +94,15 @@
   <footer id="footer">数据来源：扩展实时回传（postMessage）</footer>
 
   <script>
+    window.onerror = function (msg, src, line) {
+      try {
+        const t = document.getElementById('modeTag');
+        if (t) t.textContent = 'JS错误 L' + line;
+        const s = document.getElementById('status');
+        if (s) s.textContent = '  → ' + msg;
+      } catch (e) { /* ignore */ }
+    };
+
     let directBridge = null;
     try {
       if (parent && parent.__cc && typeof parent.__cc.locateLock === 'function') directBridge = parent.__cc;
@@ -229,11 +238,15 @@
       }
     });
 
-    $('btnCheck').addEventListener('click', () => {
-      checkRows.innerHTML = '<tr><td colspan="5" class="empty">检查中…</td></tr>';
-      send({ type: 'check' });
-    });
-    $('btnHistory').addEventListener('click', () => send({ type: 'history' }));
+    const btnCheck = $('btnCheck');
+    if (btnCheck) {
+      btnCheck.addEventListener('click', () => {
+        checkRows.innerHTML = '<tr><td colspan="5" class="empty">检查中…</td></tr>';
+        send({ type: 'check' });
+      });
+    }
+    const btnHistory = $('btnHistory');
+    if (btnHistory) btnHistory.addEventListener('click', () => send({ type: 'history' }));
 
     const modeTag = document.getElementById('modeTag');
     if (modeTag) modeTag.textContent = directBridge ? '直连模式' : '消息模式';
