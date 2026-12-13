@@ -147,6 +147,10 @@ export async function openDockPanel(): Promise<void> {
 		const w = 380;
 		const h = Math.max(600, Math.round(vh) - 110);
 		const x = Math.max(0, vw - w - 8);
+		// 同 id 的旧窗口可能还挂着上一版 HTML：先关掉再开，保证加载的是当前版本
+		try { await eda.sys_IFrame.closeIFrame('cc-dock'); } catch { /* 没开过就算了 */ }
+		await new Promise(r => setTimeout(r, 120));
+
 		const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, w, h, 'cc-dock', {
 			title: '契约 · 停靠',
 			grayscaleMask: false,
