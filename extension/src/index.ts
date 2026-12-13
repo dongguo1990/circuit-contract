@@ -17,6 +17,7 @@ const PANEL_ID = 'circuit-contract-panel';
 const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
+const DOCK_ID = 'cc-dock';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -132,6 +133,43 @@ export function about(): void {
 	);
 }
 
+/** 读取记住的停靠面板宽度（默认 380）。 */
+function dockWidth(): number {
+	try {
+		const v = eda.sys_Storage.getExtensionUserConfig('cc:dock:width');
+		const n = typeof v === 'number' ? v : Number(v);
+		if (Number.isFinite(n) && n >= 300 && n <= 900) return Math.round(n);
+	}
+	catch { /* 默认值 */ }
+	return 380;
+}
+
+/** 调整停靠面板宽度（面板左缘拖拽时调用），并记住该宽度。 */
+export async function resizeDockPanel(width: number): Promise<boolean> {
+	try {
+		const w = Math.max(300, Math.min(900, Math.round(Number(width) || 380)));
+		let vw = 1600, vh = 900;
+		try {
+			const vp: any = eda.sys_Window.getViewportSize();
+			vw = vp?.width ?? vp?.w ?? vw;
+			vh = vp?.height ?? vp?.h ?? vh;
+		}
+		catch { /* 默认值 */ }
+
+		const ok = await eda.sys_IFrame.modifyIFrame(DOCK_ID, {
+			width: w,
+			height: Math.max(600, Math.round(vh) - 110),
+			x: Math.max(0, vw - w - 8),
+			y: 56,
+		});
+		if (ok) {
+			void eda.sys_Storage.setExtensionUserConfig('cc:dock:width', w).catch(() => undefined);
+		}
+		return !!ok;
+	}
+	catch { return false; }
+}
+
 export async function openDockPanel(): Promise<void> {
 	try {
 		// 注意：getViewportSize() 是同步返回对象（不是 Promise），不能 .catch
@@ -144,14 +182,14 @@ export async function openDockPanel(): Promise<void> {
 		}
 		catch { /* 用默认值 */ }
 
-		const w = 380;
+		const w = dockWidth();
 		const h = Math.max(600, Math.round(vh) - 110);
 		const x = Math.max(0, vw - w - 8);
 		// 同 id 的旧窗口可能还挂着上一版 HTML：先关掉再开，保证加载的是当前版本
-		try { await eda.sys_IFrame.closeIFrame('cc-dock'); } catch { /* 没开过就算了 */ }
+		try { await eda.sys_IFrame.closeIFrame(DOCK_ID); } catch { /* 没开过就算了 */ }
 		await new Promise(r => setTimeout(r, 120));
 
-		const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, w, h, 'cc-dock', {
+		const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, w, h, DOCK_ID, {
 			title: '契约 · 停靠',
 			grayscaleMask: false,
 			minimizeButton: true,
@@ -1503,6 +1541,7 @@ export async function selftest(designator?: string): Promise<any> {
 
 /** 供 CLI 自测调用：把关键函数挂到 globalThis（仅本扩展上下文可见）。 */
 (globalThis as any).__cc = {
+	resizeDockPanel,
 	locateContract,
 	handlePanelMessage,
 	locateLock,

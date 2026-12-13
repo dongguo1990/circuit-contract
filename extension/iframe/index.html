@@ -38,12 +38,17 @@
   button.act { background:#2f3b4d; color:var(--fg); border:1px solid #3d4b60; border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }
   button.act:hover { background:#3a4a61; }
   .small { font-size:11.5px; color:var(--dim); }
+
+  #grip { position: fixed; left: 0; top: 0; bottom: 0; width: 7px; cursor: col-resize; background: transparent; z-index: 99; }
+  #grip:hover, #grip.dragging { background: rgba(76,159,254,.45); }
+  body { padding-left: 7px; }
 </style>
 </head>
 <body>
+  <div id="grip" title="拖动调整宽度（双击恢复 380）"></div>
   <header>
     <h1>CircuitContract · 电路契约</h1>
-    <span class="tag" id="connTag">连接中…</span><span class="tag" id="modeTag">—</span><span class="tag" id="verTag">v0.4.8</span>
+    <span class="tag" id="connTag">连接中…</span><span class="tag" id="modeTag">—</span><span class="tag" id="verTag">v0.4.10</span>
     <span class="tag" id="countTag">—</span>
   </header>
 
@@ -250,6 +255,45 @@
 
     const modeTag = document.getElementById('modeTag');
     if (modeTag) modeTag.textContent = directBridge ? '直连模式' : '消息模式';
+
+
+    // 左缘拖拽：直连模式下调用 parent.__cc.resizeDockPanel 实时改窗口宽度
+    (function setupGrip() {
+      const grip = document.getElementById('grip');
+      if (!grip) return;
+      let dragging = false, startX = 0, startW = 0, lastSent = 0;
+
+      const canResize = () => directBridge && typeof directBridge.resizeDockPanel === 'function';
+
+      grip.addEventListener('pointerdown', e => {
+        if (!canResize()) return;
+        dragging = true;
+        startX = e.screenX;
+        startW = window.innerWidth || 380;
+        grip.classList.add('dragging');
+        try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+
+      window.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        const next = Math.max(300, Math.min(900, Math.round(startW + (startX - e.screenX))));
+        const now = Date.now();
+        if (now - lastSent < 60) return;
+        lastSent = now;
+        directBridge.resizeDockPanel(next).catch(() => {});
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (!dragging) return;
+        dragging = false;
+        grip.classList.remove('dragging');
+      });
+
+      grip.addEventListener('dblclick', () => {
+        if (!canResize()) return;
+        directBridge.resizeDockPanel(380).catch(() => {});
+      });
+    })();
 
     function hello() { send({ type: 'hello' }); }
     hello();

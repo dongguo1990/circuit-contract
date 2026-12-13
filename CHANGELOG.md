@@ -2,6 +2,12 @@
 
 所有版本对应真实提交，可用于复盘开发过程。
 
+## v0.4.10 · 停靠面板可拖拽调宽（2026-12-13）
+
+- 面板左缘新增**拖拽条**（7px，悬停高亮），拖动实时改窗口宽度（60ms 节流）
+- 宽度范围 300–900，刷新/重开后**记住上次宽度**（`cc:dock:width`）
+- 双击拖拽条恢复默认 380
+- 实现方式：面板经直连调用 `parent.__cc.resizeDockPanel` → `sys_IFrame.modifyIFrame`（CLI 实测 380→520→300 均返回 true）
 ## v0.4.9 · 修复面板脚本崩溃导致"连接中"（2026-12-13）
 
 - **根因**：0.4.6 把 `btnCheck`/`btnHistory` 换成 `onclick=reload` 时去掉了 id，脚本仍执行 `$('btnCheck').addEventListener` → 空指针异常 → 后续 `modeTag` 与 `hello()` 全不执行，面板永远停在"连接中"
