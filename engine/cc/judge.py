@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -77,6 +79,9 @@ def _fail_or_warn(lock: Lock, detail: str, evidence: dict[str, Any]) -> EvalResu
 
 
 def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
+    if lock.type == "relation":
+        return _eval_relation(lock, snapshot)
+
     res = A.resolve(lock.anchor, snapshot)
     if not res.resolved:
         return EvalResult(
@@ -289,6 +294,162 @@ def evaluate_members(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
     target = "+".join(str(m.get("ref") or "") for m in members)
     detail = "；".join(f"{m.get('ref')}: {r.detail}" for m, r in zip(members, rows))
     return EvalResult(lock.id, lock.type, lock.strength, worst, detail, target=target)
+
+
+# --------------------------------------------------------------------------
+# 关联性约束：多对象数值表达式
+# --------------------------------------------------------------------------
+_VALUE_RE = re.compile(r"^\s*([0-9]*\.?[0-9]+)\s*([pnuµmkKMGT]?)\s*([A-Za-zΩ]*)\s*$")
+_MULT = {
+    "p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3,
+    "": 1.0, "k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12,
+}
+
+
+def parse_value(text: str | None) -> float | None:
+    """把 '47nF' / '10k' / '4.7M' / '100' 解析成 SI 数值。"""
+    if text is None:
+        return None
+    m = _VALUE_RE.match(str(text))
+    if not m:
+        return None
+    num, prefix, _unit = m.groups()
+    mult = _MULT.get(prefix)
+    if mult is None:
+        return None
+    return float(num) * mult
+
+
+_ALLOWED_NODES = (
+    "Expression", "BinOp", "UnaryOp", "Compare", "BoolOp", "Call", "Constant",
+    "Name", "Add", "Sub", "Mult", "Div", "Pow", "Mod", "UAdd", "USub",
+    "Eq", "NotEq", "Lt", "LtE", "Gt", "GtE", "And", "Or", "Load",
+)
+_ALLOWED_FUNCS = {"abs": abs, "min": min, "max": max, "round": round}
+
+
+def eval_expression(expr: str, variables: dict[str, float]) -> float | bool:
+    """受限表达式求值：只允许算术、比较、布尔与 4 个函数。"""
+    import ast
+
+    tree = ast.parse(expr, mode="eval")
+    for node in ast.walk(tree):
+        if type(node).__name__ not in _ALLOWED_NODES:
+            raise ValueError(f"表达式包含不允许的语法：{type(node).__name__}")
+        if isinstance(node, ast.Name) and node.id not in variables and node.id not in _ALLOWED_FUNCS:
+            raise ValueError(f"表达式引用了未知对象：{node.id}")
+
+    def _ev(n):
+        if isinstance(n, ast.Expression):
+            return _ev(n.body)
+        if isinstance(n, ast.Constant):
+            return n.value
+        if isinstance(n, ast.Name):
+            if n.id in variables:
+                return variables[n.id]
+            if n.id in _ALLOWED_FUNCS:
+                return _ALLOWED_FUNCS[n.id]
+            raise ValueError(f"未知标识符 {n.id}")
+        if isinstance(n, ast.UnaryOp):
+            v = _ev(n.operand)
+            return +v if isinstance(n.op, ast.UAdd) else -v
+        if isinstance(n, ast.BinOp):
+            a, b = _ev(n.left), _ev(n.right)
+            return {
+                ast.Add: lambda: a + b, ast.Sub: lambda: a - b,
+                ast.Mult: lambda: a * b, ast.Div: lambda: a / b,
+                ast.Pow: lambda: a ** b, ast.Mod: lambda: a % b,
+            }[type(n.op)]()
+        if isinstance(n, ast.BoolOp):
+            vals = [_ev(v) for v in n.values]
+            return all(vals) if isinstance(n.op, ast.And) else any(vals)
+        if isinstance(n, ast.Compare):
+            left = _ev(n.left)
+            for op, comparator in zip(n.ops, n.comparators):
+                right = _ev(comparator)
+                ok = {
+                    ast.Eq: left == right, ast.NotEq: left != right,
+                    ast.Lt: left < right, ast.LtE: left <= right,
+                    ast.Gt: left > right, ast.GtE: left >= right,
+                }[type(op)]
+                if not ok:
+                    return False
+                left = right
+            return True
+        if isinstance(n, ast.Call):
+            fn = _ev(n.func)
+            return fn(*[_ev(a) for a in n.args])
+        raise ValueError(f"不支持的节点 {type(n).__name__}")
+
+    return _ev(tree)
+
+
+_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+_NUM_WITH_PREFIX = re.compile(r"(?<![A-Za-z0-9_])([0-9]+(?:\.[0-9]+)?)([pnuµmkKMGT])([A-Za-zΩ]*)")
+
+
+def _normalize_numbers(expr: str) -> str:
+    """把表达式里的 20k / 4.7M / 47nF 这类写法换成纯数值，便于安全求值。"""
+    def repl(m):
+        num, prefix, _unit = m.groups()
+        mult = _MULT.get(prefix)
+        if mult is None:
+            return m.group(0)
+        return repr(float(num) * mult)
+
+    return _NUM_WITH_PREFIX.sub(repl, expr)
+
+
+def _eval_relation(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
+    exp = lock.expect or {}
+    expr = str(exp.get("expr") or "").strip()
+    desc = str(exp.get("desc") or "")
+    if not expr:
+        return EvalResult(lock.id, lock.type, lock.strength, SKIP, "expect.expr 为空")
+
+    norm_expr = _normalize_numbers(expr)
+    call_names = set(re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", norm_expr))
+    bare = re.sub(r"\.[A-Za-z_][A-Za-z0-9_]*", "", norm_expr)  # 去掉属性访问，避免把 os 当对象
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"", "", bare)  # 去掉字符串字面量
+    names = [
+        n for n in _IDENT_RE.findall(bare)
+        if n not in _ALLOWED_FUNCS and n not in call_names
+    ]
+    variables: dict[str, float] = {}
+    missing: list[str] = []
+    unparsed: list[str] = []
+
+    for name in dict.fromkeys(names):
+        matches = [p for p in snapshot.parts if (p.designator or "") == name]
+        if not matches:
+            missing.append(name)
+            continue
+        value = parse_value(matches[0].value)
+        if value is None:
+            unparsed.append(f"{name}={matches[0].value!r}")
+            continue
+        variables[name] = value
+
+    if missing or unparsed:
+        parts = []
+        if missing:
+            parts.append("找不到对象：" + ", ".join(missing))
+        if unparsed:
+            parts.append("参数值无法解析：" + ", ".join(unparsed))
+        return EvalResult(lock.id, lock.type, lock.strength, UNRESOLVED, "；".join(parts))
+
+    try:
+        result = eval_expression(norm_expr, variables)
+    except Exception as exc:  # noqa: BLE001
+        return EvalResult(lock.id, lock.type, lock.strength, FAIL, f"表达式求值失败：{exc}")
+
+    shown = ", ".join(f"{k}={v:g}" for k, v in variables.items())
+    detail = (desc + "；" if desc else "") + f"{expr} → {'成立' if result else '不成立'}（{shown}）"
+    if bool(result):
+        return EvalResult(lock.id, lock.type, lock.strength, PASS, detail)
+    return _fail_or_warn(lock, detail, {"expr": expr, "variables": variables})
 
 
 def judge(contract: Any, snapshot: A.Snapshot) -> Report:

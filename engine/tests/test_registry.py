@@ -5,8 +5,8 @@ from cc import registry
 
 class RegistryTest(unittest.TestCase):
     def test_counts(self) -> None:
-        self.assertEqual(len(registry.all_types()), 24)
-        self.assertEqual(len(registry.mvp_types()), 12)
+        self.assertEqual(len(registry.all_types()), 25)
+        self.assertEqual(len(registry.mvp_types()), 13)
 
     def test_all_ids_unique(self) -> None:
         ids = [t.id for t in registry.all_types()]
@@ -19,6 +19,7 @@ class RegistryTest(unittest.TestCase):
             "power-tree", "decoupling",
             "placement", "envelope", "stackup",
             "drc-baseline",
+            "relation",
         }
         self.assertEqual({t.id for t in registry.mvp_types()}, expected)
 

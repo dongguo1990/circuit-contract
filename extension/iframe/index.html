@@ -58,7 +58,12 @@
   #toast.show { display:block; }
 
   td.ops { white-space: nowrap; }
-  td.ops button { margin-right: 4px; }
+  td.ops { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  td.ops button { width: 100%; }
+  .filters { gap: 6px; }
+  .filters input, .filters select { max-width: 120px; }
+  #newExprRow { display: none; }
+  #newExprRow.show { display: flex; }
   .kv { width: 100%; border-collapse: collapse; margin-top: 6px; }
   .kv th, .kv td { padding: 4px 6px; font-size: 12px; border-bottom: 1px solid var(--line); }
   .kv th { color: var(--dim); font-weight: 500; }
@@ -90,6 +95,7 @@
         <select id="newType">
           <option value="identity">同一性 identity</option>
           <option value="presence">存在性 presence</option>
+          <option value="relation">关联性 relation</option>
           <option value="note">注记 note</option>
         </select>
         <select id="newStrength">
@@ -99,7 +105,29 @@
         </select>
         <input type="text" id="newReason" placeholder="理由（可空）" style="flex:1;min-width:120px" />
         <button class="act primary" id="btnAdd">新增自选中 <span id="selCount">0</span></button>
+        <button class="act" id="btnMine">契约考古…</button>
         <button class="act" id="btnRefresh">刷新</button>
+      </div>
+      <div class="toolbar" id="newExprRow">
+        <input type="text" id="newExpr" placeholder="关联表达式：1.44/((R5+2*R8)*C1) >= 900（对象用位号）" style="flex:1" />
+      </div>
+      <div class="toolbar filters">
+        <input type="text" id="fId" placeholder="筛选 ID" />
+        <select id="fType"><option value="">类型（全部）</option></select>
+        <input type="text" id="fTarget" placeholder="对象" />
+        <select id="fStrength">
+          <option value="">强度（全部）</option>
+          <option value="hard">hard</option>
+          <option value="soft">soft</option>
+          <option value="advisory">advisory</option>
+        </select>
+        <select id="fHow">
+          <option value="">来源（全部）</option>
+          <option value="selection">selection</option>
+          <option value="annotation">annotation</option>
+        </select>
+        <input type="text" id="fReason" placeholder="理由" />
+        <button class="act" id="btnClearFilters">清空筛选</button>
       </div>
       <p class="small" id="status">就绪</p>
       <table>
@@ -146,6 +174,7 @@
       </div>
 
       <div class="card">
+        <div class="row"><span>操作历史</span><button class="act" id="btnHistory">查看历史…</button></div>
         <div class="row"><span>诊断</span><button class="act" id="btnDiag">自检…</button></div>
         <div class="row"><span>关于</span><b>CircuitContract v<span id="aboutVer">—</span></b></div>
       </div>
@@ -212,9 +241,39 @@
         ? '协作模式：角色与权限（owner/designer/reviewer/agent）将在 v0.6.1 生效；当前仅记录模式。'
         : '个人模式：所有操作对当前用户开放。';
 
-      const locks = state.locks || [];
-      if (!locks.length) {
+      const all = state.locks || [];
+
+      // 类型下拉选项（保持当前选择）
+      const typeSel = $('fType');
+      if (typeSel && typeSel.options.length <= 1) {
+        const types = [...new Set(all.map(l => l.type))];
+        for (const t of types) {
+          const o = document.createElement('option');
+          o.value = t; o.textContent = t;
+          typeSel.appendChild(o);
+        }
+      }
+
+      const f = {
+        id: ($('fId').value || '').toLowerCase(),
+        type: $('fType').value,
+        target: ($('fTarget').value || '').toLowerCase(),
+        strength: $('fStrength').value,
+        how: $('fHow').value,
+        reason: ($('fReason').value || '').toLowerCase(),
+      };
+      const locks = all.filter(l =>
+        (!f.id || String(l.id).toLowerCase().includes(f.id))
+        && (!f.type || l.type === f.type)
+        && (!f.target || String(l.target || '').toLowerCase().includes(f.target))
+        && (!f.strength || l.strength === f.strength)
+        && (!f.how || String(l.how || '') === f.how)
+        && (!f.reason || String(l.note || '').toLowerCase().includes(f.reason)));
+
+      if (!all.length) {
         lockRows.innerHTML = '<tr><td colspan="7" class="empty">还没有契约：在原理图选中对象后点「新增自选中」</td></tr>';
+      } else if (!locks.length) {
+        lockRows.innerHTML = '<tr><td colspan="7" class="empty">没有符合筛选条件的契约</td></tr>';
       } else {
         lockRows.innerHTML = locks.map(l =>
           '<tr data-id="' + esc(l.id) + '">'
@@ -270,7 +329,11 @@
         const c = m.current || {};
         const head = '<tr><td colspan="3" style="color:var(--accent)">' + esc(m.ref) + (m.current ? '' : '（当前找不到该对象）') + '</td></tr>';
         body += head;
-        if (lock.type === 'identity') {
+        if (lock.type === 'relation') {
+          body += kvRow('表达式 expr', e.expr, e.expr);
+          if (e.desc) body += '<tr><td>说明</td><td colspan="2" class="small">' + esc(e.desc) + '</td></tr>';
+        }
+        else if (lock.type === 'identity') {
           body += kvRow('型号 device', e.device, c.device);
           body += kvRow('封装 footprint', e.footprint, c.footprint);
           body += kvRow('料号 supplierId', e.supplierId, c.supplierId);
@@ -317,11 +380,26 @@
 
     // ---------- 事件 ----------
     $('btnRefresh').addEventListener('click', () => { refresh(); });
+    ['fId', 'fType', 'fTarget', 'fStrength', 'fHow', 'fReason'].forEach(id => {
+      const el = $(id);
+      if (el) el.addEventListener('input', renderState);
+      if (el) el.addEventListener('change', renderState);
+    });
+    $('btnClearFilters').addEventListener('click', () => {
+      ['fId', 'fTarget', 'fReason'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+      ['fType', 'fStrength', 'fHow'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+      renderState();
+    });
+    $('newType').addEventListener('change', () => {
+      $('newExprRow').classList.toggle('show', $('newType').value === 'relation');
+    });
+
     $('btnAdd').addEventListener('click', async () => {
       const opts = {
         type: $('newType').value,
         strength: $('newStrength').value,
         reason: $('newReason').value,
+        expr: $('newExpr').value,
       };
       try {
         const r = await call('lockSelected', opts);
@@ -386,6 +464,50 @@
         setStatus(r.msg);
       }
       catch (err) { setStatus('定位失败：' + (err && err.message ? err.message : err)); }
+    });
+
+    $('btnMine').addEventListener('click', async () => {
+      try {
+        const res = await call('scanAnnotations');
+        const list = (res && res.proposals) || [];
+        if (!list.length) { toast('没有扫描到可用的注记提案'); return; }
+
+        const rowsHtml = list.map((p, i) =>
+          '<label class="small" style="display:flex;gap:6px;align-items:flex-start;margin:4px 0">'
+          + '<input type="checkbox" data-idx="' + i + '" checked />'
+          + '<span><b>' + esc(p.designator) + '</b> · ' + esc(p.type)
+          + '<br/>原文：' + esc(p.source && p.source.text ? p.source.text : '') + '</span></label>').join('');
+
+        openModal('契约考古：' + list.length + ' 条提案', rowsHtml, async () => {
+          const idx = [...document.querySelectorAll('#modalBody input[data-idx]:checked')].map(x => Number(x.getAttribute('data-idx')));
+          if (!idx.length) { toast('没有选择任何提案'); return; }
+          const r = await call('applyAnnotationProposals', idx);
+          toast('已应用提案，当前共 ' + (r && r.total ? r.total : '?') + ' 条契约');
+          await refresh();
+        });
+      }
+      catch (e) { toast('考古失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnHistory').addEventListener('click', async () => {
+      try {
+        const r = await call('getHistory');
+        if (!r.ok) { toast(r.msg || '读取历史失败'); return; }
+        const evs = (r.events || []).slice(0, 200);
+        if (!evs.length) { toast('还没有历史记录'); return; }
+        const body = '<table class="kv"><thead><tr><th>时间</th><th>动作</th><th>契约</th><th>说明</th></tr></thead><tbody>'
+          + evs.map(x => '<tr><td>' + esc((x.at || '').replace('T', ' ').slice(0, 19)) + '</td><td>' + esc(x.action)
+            + '</td><td><code>' + esc(x.lockId || '') + '</code></td><td class="small">' + esc(x.note || '') + '</td></tr>').join('')
+          + '</tbody></table>';
+        $('modal').classList.add('wide');
+        openModal('操作历史（最近 ' + evs.length + ' 条）', body, null);
+        $('modalOk').style.display = 'none';
+        setTimeout(() => document.addEventListener('click', () => {
+          $('modal').classList.remove('wide');
+          $('modalOk').style.display = '';
+        }, { once: true, capture: true }), 0);
+      }
+      catch (e) { toast('读取历史失败：' + (e && e.message ? e.message : e)); }
     });
 
     $('btnPickDir').addEventListener('click', async () => {

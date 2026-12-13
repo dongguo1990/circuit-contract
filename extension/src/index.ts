@@ -92,7 +92,9 @@ interface PartRec {
 // 面板通信：iframe 主动 postMessage，扩展用 event.source 回发真实契约
 // ---------------------------------------------------------------------------
 function panelPayload(doc: ContractDoc, project: string): PanelPayload {
-	const locks = doc.locks.map(l => ({
+	const ordered = [...doc.locks].sort((a, b) =>
+		String(b.provenance?.at ?? '').localeCompare(String(a.provenance?.at ?? '')));
+	const locks = ordered.map(l => ({
 		id: l.id,
 		type: l.type,
 		title: l.title,
@@ -146,14 +148,19 @@ export async function getPanelState(): Promise<any> {
 }
 
 /** 面板：把当前选中对象锁成契约。 */
-export async function lockSelected(opts?: { type?: string; strength?: string; reason?: string }): Promise<{ ok: boolean, msg: string }> {
+export async function lockSelected(opts?: { type?: string; strength?: string; reason?: string; expr?: string }): Promise<{ ok: boolean, msg: string }> {
 	try {
 		const prep = await prepareSelection();
 		if ('error' in prep) return { ok: false, msg: prep.error };
 
 		const type = opts?.type || 'identity';
 		const strength = (opts?.strength as any) || (type === 'note' ? 'advisory' : 'hard');
-		await commitLocks(prep.parts, type, opts?.reason || '', prep.projectUuid, prep.projectName, strength);
+		const extra = type === 'relation' ? { expr: (opts?.expr || '').trim(), desc: opts?.reason || '' } : undefined;
+		if (type === 'relation' && !extra?.expr) {
+			return { ok: false, msg: '关联性契约需要填写表达式，例如 1.44 / ((R5 + 2*R8) * C1) >= 900' };
+		}
+
+		await commitLocks(prep.parts, type, opts?.reason || '', prep.projectUuid, prep.projectName, strength, extra);
 
 		return { ok: true, msg: `已锁定 ${prep.parts.map(p => p.designator).join('+')}（${type}/${strength}）` };
 	}
@@ -187,6 +194,19 @@ export async function updateLock(id: string, patch: { strength?: string; reason?
 
 /** 面板：删除单条契约。 */
 /** 面板：单条契约详情（约定内容 vs 当前状态 + 溯源 + 历史）。 */
+/** 面板：全部操作历史（倒序）。 */
+export async function getHistory(): Promise<any> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const events = [...(doc.history || [])].reverse();
+		return { ok: true, events };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `读取历史失败：${e?.message ?? e}` };
+	}
+}
+
 export async function getLockDetail(id: string): Promise<any> {
 	try {
 		const info = await projectInfo();
@@ -960,7 +980,7 @@ function subjectKey(lock: Lock): string {
 	return subjectMembers(lock).map(m => m.ref).sort().join(',');
 }
 
-function memberOf(p: PartRec, type: string, reason: string): SubjectMember {
+function memberOf(p: PartRec, type: string, reason: string, extra?: Record<string, any>): SubjectMember {
 	const fp: Fingerprint = { kind: 'part', device: p.device };
 	if (p.footprint) (fp as any).footprint = p.footprint;
 	if (p.value) (fp as any).value = p.value;
@@ -972,8 +992,9 @@ function memberOf(p: PartRec, type: string, reason: string): SubjectMember {
 			...(p.uniqueId ? { stable: { uniqueId: p.uniqueId, primitiveId: p.primitiveId } } : {}),
 			fingerprint: fp,
 		},
-		expect:
-			type === 'identity'
+		expect: type === 'relation'
+			? { ...(extra || {}) }
+			: type === 'identity'
 				? {
 					device: p.device,
 					...(p.footprint ? { footprint: p.footprint } : {}),
@@ -995,11 +1016,12 @@ async function commitLocks(
 	projectUuid: string,
 	projectName: string,
 	strengthOverride?: 'hard' | 'soft' | 'advisory',
+	extraExpect?: Record<string, any>,
 ): Promise<void> {
 	const doc = await loadDocAsync(projectUuid, projectName);
 	const stamp = Date.now().toString(36);
 
-	const members = parts.map(p => memberOf(p, type, reason));
+	const members = parts.map(p => memberOf(p, type, reason, extraExpect));
 	const kind: 'part' | 'set' = members.length > 1 ? 'set' : 'part';
 	const refsKey = members.map(m => m.ref).sort().join(',');
 
@@ -1257,6 +1279,78 @@ interface EvalRow {
 	detail: string
 }
 
+
+// ---------------------------------------------------------------------------
+// 关联性契约：多对象数值表达式
+// ---------------------------------------------------------------------------
+const VALUE_MULT: Record<string, number> = {
+	p: 1e-12, n: 1e-9, u: 1e-6, 'µ': 1e-6, m: 1e-3, '': 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9, T: 1e12,
+};
+
+function parseValue(text?: string): number | null {
+	if (!text) return null;
+	const m = String(text).trim().match(/^([0-9]*\.?[0-9]+)\s*([pnuµmkKMGT]?)\s*[A-Za-zΩ]*$/);
+	if (!m) return null;
+	const mult = VALUE_MULT[m[2]];
+	if (mult === undefined) return null;
+	return parseFloat(m[1]) * mult;
+}
+
+/** 把 20k / 47nF 这类写法换成纯数字。 */
+function normalizeNumbers(expr: string): string {
+	return expr.replace(/(^|[^A-Za-z0-9_])([0-9]+(?:\.[0-9]+)?)([pnuµmkKMGT])([A-Za-zΩ]*)/g,
+		(_all, lead, num, prefix) => {
+			const mult = VALUE_MULT[prefix];
+			return mult === undefined ? _all : `${lead}${parseFloat(num) * mult}`;
+		});
+}
+
+function evalRelationExpr(expr: string, parts: PartRec[]): { status: 'PASS' | 'FAIL' | 'UNRESOLVED', detail: string } {
+	const norm = normalizeNumbers(expr);
+	if (!/^[0-9A-Za-z_+\-*/().<>=!&|% ,]*$/.test(norm)) {
+		return { status: 'FAIL', detail: '表达式含不允许的字符' };
+	}
+
+	const callNames = new Set<string>();
+	for (const m of norm.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) callNames.add(m[1]);
+
+	const vars: Record<string, number> = {};
+	const missing: string[] = [];
+	const unparsed: string[] = [];
+
+	for (const m of norm.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) {
+		const name = m[0];
+		if (['abs', 'min', 'max', 'round'].includes(name) || callNames.has(name)) continue;
+		if (name in vars) continue;
+
+		const part = parts.find(pp => pp.designator === name);
+		if (!part) { missing.push(name); continue; }
+		const v = parseValue(part.value);
+		if (v === null) { unparsed.push(`${name}=${part.value ?? '(空)'}`); continue; }
+		vars[name] = v;
+	}
+
+	if (missing.length || unparsed.length) {
+		const bits: string[] = [];
+		if (missing.length) bits.push('找不到对象：' + missing.join(', '));
+		if (unparsed.length) bits.push('参数值无法解析：' + unparsed.join(', '));
+		return { status: 'UNRESOLVED', detail: bits.join('；') };
+	}
+
+	try {
+		const names = Object.keys(vars);
+		// eslint-disable-next-line no-new-func
+		const fn = new Function(...names, `"use strict"; return (${norm});`);
+		const result = fn(...names.map(n => vars[n]));
+		const shown = names.map(n => `${n}=${vars[n]}`).join(', ');
+		const ok = !!result;
+		return { status: ok ? 'PASS' : 'FAIL', detail: `${expr} → ${ok ? '成立' : '不成立'}（${shown}）` };
+	}
+	catch (e: any) {
+		return { status: 'FAIL', detail: `表达式求值失败：${e?.message ?? e}` };
+	}
+}
+
 async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Record<string, string[]> }): Promise<EvalRow[]> {
 	const rows: EvalRow[] = [];
 
@@ -1267,6 +1361,14 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 		const target = members.map(m => m.ref).filter(Boolean).join('+');
 		const base = { lockId: lock.id, type: lock.type, target, strength: lock.strength };
 		const kindOf = (members[0]?.anchor?.fingerprint as any)?.kind;
+
+		if (lock.type === 'relation') {
+			const expr = String((lock.expect as any)?.expr || '').trim();
+			if (!expr) { rows.push({ ...base, status: 'SKIP', detail: '契约未填写表达式' }); continue; }
+			const r = evalRelationExpr(expr, snapshot.parts);
+			rows.push({ ...base, status: r.status, detail: r.detail });
+			continue;
+		}
 
 		if (kindOf === 'net') {
 			const r = resolveNet(lock, snapshot.nets);
@@ -1924,6 +2026,7 @@ export async function selftest(designator?: string): Promise<any> {
 	updateLock,
 	deleteLock,
 	getLockDetail,
+	getHistory,
 	runCheck,
 	setWorkMode,
 	setProjectFolder,
