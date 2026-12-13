@@ -11,6 +11,7 @@
 
 import type { AnnotationProposal, PartLite } from './annotations';
 import { makeProposal } from './annotations';
+import { evaluateExpression } from './expr';
 import type { PanelPayload } from './panel-bridge';
 
 const PANEL_ID = 'circuit-contract-panel';
@@ -1431,9 +1432,7 @@ function evalRelationExpr(expr: string, parts: PartRec[]): { status: 'PASS' | 'F
 
 	try {
 		const names = Object.keys(vars);
-		// eslint-disable-next-line no-new-func
-		const fn = new Function(...names, `"use strict"; return (${norm});`);
-		const result = fn(...names.map(n => vars[n]));
+		const result = evaluateExpression(norm, vars);
 		const shown = names.map(n => `${n}=${vars[n]}`).join(', ');
 		const ok = !!result;
 		return { status: ok ? 'PASS' : 'FAIL', detail: `${expr} → ${ok ? '成立' : '不成立'}（${shown}）` };
