@@ -132,6 +132,11 @@
           + '<td class="small">' + esc((l.note || '').slice(0, 140)) + '</td></tr>'
         ).join('');
       }
+      if (payload.lastAction && payload.lastAction.type === 'locate') {
+        const st = document.getElementById('status');
+        if (st) st.textContent = '  → ' + (payload.lastAction.msg || '');
+        stopLocateWait();
+      }
       footer.textContent = '工程：' + (payload.project || '(未命名)') + ' · 生成于 ' + (payload.generatedAt || '') + ' · 共 ' + (c.total||0) + ' 条';
     }
 
@@ -170,14 +175,29 @@
 
     // 行点击 → 定位
     let locateTimer = null;
+    let locatePoll = null;
+
+    function stopLocateWait() {
+      if (locateTimer) { clearTimeout(locateTimer); locateTimer = null; }
+      if (locatePoll) { clearInterval(locatePoll); locatePoll = null; }
+    }
+
     window.ccLocate = function (id) {
       const st = document.getElementById('status');
       if (st) st.textContent = '  → 正在定位 ' + id;
       send({ type: 'locate', lockId: id });
-      if (locateTimer) clearTimeout(locateTimer);
-      locateTimer = setTimeout(() => {
-        if (st) st.textContent = '  → 未收到扩展响应（请把这句话告诉我）';
-      }, 2500);
+      stopLocateWait();
+      // 主动轮询：不依赖扩展回发（回发通道不稳定），每 700ms 拉一次状态
+      let n = 0;
+      locatePoll = setInterval(() => {
+        n++;
+        if (n > 6) {
+          stopLocateWait();
+          if (st) st.textContent = '  → 未收到结果（超时）';
+          return;
+        }
+        send({ type: 'request' });
+      }, 700);
     };
 
     document.addEventListener('click', e => {
@@ -190,7 +210,7 @@
       if (!d || d.__cc !== 1) return;
       if (d.type === 'located') {
         const st = document.getElementById('status');
-        if (locateTimer) { clearTimeout(locateTimer); locateTimer = null; }
+        stopLocateWait();
         if (st) st.textContent = '  → ' + (d.payload && d.payload.msg ? d.payload.msg : '完成');
       }
     });

@@ -26,5 +26,6 @@ export interface PanelPayload {
 	generatedAt: string
 	locks: PanelLock[]
 	counts: { total: number, hard: number, soft: number, advisory: number }
+	lastAction?: any
 	error?: string
 }
