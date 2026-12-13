@@ -1118,6 +1118,43 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 	return rows;
 }
 
+export async function locateContract(): Promise<void> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		if (!doc.locks.length) {
+			eda.sys_ToastMessage.showMessage('当前工程还没有契约', 'warn');
+			return;
+		}
+
+		eda.sys_Dialog.showSelectDialog(
+			doc.locks.map(l => ({
+				value: l.id,
+				displayContent: `${l.id}  [${l.strength}] ${l.type} ${subjectMembers(l).map(m => m.ref).join('+')}`,
+			})),
+			`共 ${doc.locks.length} 条契约`,
+			'选择一条，定位到画布上的对象',
+			'定位契约',
+			doc.locks[0].id,
+			false,
+			(id: any) => {
+				setTimeout(async () => {
+					try {
+						const r = await locateLock(String(id));
+						eda.sys_ToastMessage.showMessage(r.msg, r.ok ? 'success' : 'warn');
+					}
+					catch (e: any) {
+						eda.sys_ToastMessage.showMessage(`定位失败：${e?.message ?? e}`, 'error');
+					}
+				}, 120);
+			},
+		);
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`打开定位菜单失败：${err?.message ?? err}`, 'error');
+	}
+}
+
 export async function checkContract(): Promise<void> {
 	try {
 		const info = await projectInfo();
