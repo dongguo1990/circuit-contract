@@ -110,9 +110,27 @@ def _eval_part(lock: Lock, snapshot: A.Snapshot, res: A.Resolution) -> EvalResul
         if exp.get("footprint") and part.footprint:
             if A.normalize_footprint(exp["footprint"]) != A.normalize_footprint(part.footprint):
                 diffs.append(f"封装 {exp['footprint']} → {part.footprint}")
+        # 参数值（元件 Value，如 47nF / 10k）
+        has_value_spec = bool(exp.get("value"))
+        if has_value_spec and part.value:
+            if str(exp["value"]).strip() != str(part.value).strip():
+                diffs.append(f"参数值 {exp['value']} → {part.value}")
+
+        # 关键参数（容差 / 耐压 / 温度系数…）：只比较契约里明确写了的键
+        cur_params = getattr(part, "params", None) or {}
+        for key, want in (exp.get("params") or {}).items():
+            got = cur_params.get(key)
+            if got is not None and str(got) != str(want):
+                diffs.append(f"{key} {want} → {got}")
+
         if diffs:
             return _fail_or_warn(lock, "；".join(diffs), {"designator": target})
-        return EvalResult(lock.id, lock.type, lock.strength, PASS, "型号/封装一致", target)
+
+        if not has_value_spec and part.value:
+            return EvalResult(lock.id, lock.type, lock.strength, WARN,
+                              "契约未约定参数值（旧契约），建议重新锁定", target)
+
+        return EvalResult(lock.id, lock.type, lock.strength, PASS, "型号/封装/参数一致", target)
 
     if lock.type == "presence":
         must = bool((lock.expect or {}).get("must", True))

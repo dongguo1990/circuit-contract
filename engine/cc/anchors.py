@@ -38,6 +38,7 @@ class Part:
     primitive_id: str | None = None
     value: str | None = None
     footprint: str | None = None
+    params: dict[str, str] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
 
 
@@ -113,6 +114,7 @@ def snapshot_from_baseline(data: dict[str, Any]) -> Snapshot:
             unique_id=raw.get("uniqueId") or raw.get("unique_id"),
             primitive_id=raw.get("primitiveId") or raw.get("primitive_id"),
             value=raw.get("value"),
+            params=raw.get("params") or {},
             footprint=(raw.get("footprint") or {}).get("name")
             if isinstance(raw.get("footprint"), dict) else raw.get("footprint"),
             raw=raw,

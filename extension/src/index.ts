@@ -79,6 +79,10 @@ interface PartRec {
 	footprint?: string
 	supplierId?: string
 	manufacturerId?: string
+	/** 参数值（元件 Value 属性，如 47nF / 10k） */
+	value?: string
+	/** 关键参数（容差、耐压、温度系数…） */
+	params?: Record<string, string>
 }
 
 // ---------------------------------------------------------------------------
@@ -182,6 +186,54 @@ export async function updateLock(id: string, patch: { strength?: string; reason?
 }
 
 /** 面板：删除单条契约。 */
+/** 面板：单条契约详情（约定内容 vs 当前状态 + 溯源 + 历史）。 */
+export async function getLockDetail(id: string): Promise<any> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const lock = doc.locks.find(l => l.id === id);
+		if (!lock) return { ok: false, msg: `契约 ${id} 不存在` };
+
+		const parts = await withSchematicPage(async () => (await readParts()).parts);
+		const members = subjectMembers(lock).map(m => {
+			const cur = parts.find(p => p.designator === m.ref);
+			return {
+				ref: m.ref,
+				expect: m.expect,
+				anchor: { humanRef: m.anchor.humanRef, stable: m.anchor.stable, fingerprint: m.anchor.fingerprint },
+				current: cur ? {
+					uniqueId: cur.uniqueId,
+					primitiveId: cur.primitiveId,
+					device: cur.device,
+					footprint: cur.footprint,
+					supplierId: cur.supplierId,
+					manufacturerId: cur.manufacturerId,
+					value: cur.value,
+					params: cur.params,
+				} : null,
+			};
+		});
+
+		const history = (doc.history || []).filter(h => h.lockId === id);
+		return {
+			ok: true,
+			lock: {
+				id: lock.id,
+				type: lock.type,
+				title: lock.title,
+				strength: lock.strength,
+				enabled: (lock as any).enabled !== false,
+				provenance: lock.provenance,
+			},
+			members,
+			history,
+		};
+	}
+	catch (e: any) {
+		return { ok: false, msg: `读取详情失败：${e?.message ?? e}` };
+	}
+}
+
 export async function deleteLock(id: string): Promise<{ ok: boolean, msg: string }> {
 	try {
 		const info = await projectInfo();
@@ -638,6 +690,18 @@ async function withSchematicPage<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** 读当前工程的器件表（需原理图激活）。 */
+/** 从元件的 otherProperty 里挑出关键参数（用于契约约束与详情展示）。 */
+function pickParams(other: any): Record<string, string> {
+	const keys = ['Tolerance', 'Voltage Rated', 'Temperature Coefficient', 'Power', 'Dielectric', 'Precision'];
+	const out: Record<string, string> = {};
+	if (!other || typeof other !== 'object') return out;
+	for (const k of keys) {
+		const v = other[k];
+		if (v !== undefined && v !== null && String(v).trim()) out[k] = String(v).trim();
+	}
+	return out;
+}
+
 async function readParts(): Promise<{ parts: PartRec[]; nets: Record<string, string[]> }> {
 	const comps = await eda.sch_PrimitiveComponent.getAll();
 	const parts: PartRec[] = (comps || [])
@@ -650,6 +714,8 @@ async function readParts(): Promise<{ parts: PartRec[]; nets: Record<string, str
 			footprint: c.footprint?.name || '',
 			supplierId: c.supplierId || '',
 			manufacturerId: c.manufacturerId || '',
+			value: String((c.otherProperty && c.otherProperty['Value']) || c.value || ''),
+			params: pickParams(c.otherProperty),
 		}));
 
 	const nets: Record<string, string[]> = {};
@@ -897,6 +963,7 @@ function subjectKey(lock: Lock): string {
 function memberOf(p: PartRec, type: string, reason: string): SubjectMember {
 	const fp: Fingerprint = { kind: 'part', device: p.device };
 	if (p.footprint) (fp as any).footprint = p.footprint;
+	if (p.value) (fp as any).value = p.value;
 
 	return {
 		ref: p.designator,
@@ -911,6 +978,9 @@ function memberOf(p: PartRec, type: string, reason: string): SubjectMember {
 					device: p.device,
 					...(p.footprint ? { footprint: p.footprint } : {}),
 					...(p.supplierId ? { supplierId: p.supplierId } : {}),
+					...(p.manufacturerId ? { manufacturerId: p.manufacturerId } : {}),
+					...(p.value ? { value: p.value } : {}),
+					...(p.params && Object.keys(p.params).length ? { params: p.params } : {}),
 				}
 				: type === 'presence'
 					? { must: true }
@@ -1240,6 +1310,39 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 				details.push(`${m.ref}: 漂移（${r.detail ?? '型号/封装已变'}）`);
 				continue;
 			}
+
+			// identity：参数值与关键参数
+			const exp: any = m.expect || {};
+			const cur = r.target as PartRec;
+			const diffs: string[] = [];
+			let missingValue = false;
+
+			if (exp.value) {
+				if (cur.value && String(exp.value) !== String(cur.value)) diffs.push(`参数值 ${exp.value} → ${cur.value}`);
+			}
+			else if (cur.value) {
+				missingValue = true;
+			}
+
+			if (exp.params && cur.params) {
+				for (const k of Object.keys(exp.params)) {
+					const want = exp.params[k];
+					const got = cur.params[k];
+					if (got !== undefined && String(got) !== String(want)) diffs.push(`${k} ${want} → ${got}`);
+				}
+			}
+
+			if (diffs.length) {
+				if (lock.strength === 'advisory') hasWarn = true;
+				else hasFail = true;
+				details.push(`${m.ref}: ${diffs.join('，')}`);
+				continue;
+			}
+			if (missingValue) {
+				hasWarn = true;
+				details.push(`${m.ref}: 契约未约定参数值（旧契约），建议重新锁定`);
+				continue;
+			}
 			details.push(`${m.ref}: 一致`);
 		}
 		const worst: EvalStatus = hasUnresolved ? 'UNRESOLVED' : hasFail ? 'FAIL' : hasWarn ? 'WARN' : 'PASS';
@@ -1428,6 +1531,7 @@ async function approveLock(lockId: string): Promise<{ ok: boolean, msg: string }
 			kind: 'part',
 			device: part.device,
 			...(part.footprint ? { footprint: part.footprint } : {}),
+			...(part.value ? { value: part.value } : {}),
 		} as any;
 		if (part.uniqueId) m.anchor.stable = { uniqueId: part.uniqueId, primitiveId: part.primitiveId };
 		m.expect = {
@@ -1435,6 +1539,9 @@ async function approveLock(lockId: string): Promise<{ ok: boolean, msg: string }
 			device: part.device,
 			...(part.footprint ? { footprint: part.footprint } : {}),
 			...(part.supplierId ? { supplierId: part.supplierId } : {}),
+			...(part.manufacturerId ? { manufacturerId: part.manufacturerId } : {}),
+			...(part.value ? { value: part.value } : {}),
+			...(part.params && Object.keys(part.params).length ? { params: part.params } : {}),
 		};
 	}
 
@@ -1630,6 +1737,7 @@ export async function rebaseline(): Promise<void> {
 						kind: 'part',
 						device: part.device,
 						...(part.footprint ? { footprint: part.footprint } : {}),
+						...(part.value ? { value: part.value } : {}),
 					} as Fingerprint;
 					if (part.uniqueId) lock.anchor.stable = { uniqueId: part.uniqueId, primitiveId: part.primitiveId };
 					lock.expect = {
@@ -1637,6 +1745,9 @@ export async function rebaseline(): Promise<void> {
 						device: part.device,
 						...(part.footprint ? { footprint: part.footprint } : {}),
 						...(part.supplierId ? { supplierId: part.supplierId } : {}),
+						...(part.manufacturerId ? { manufacturerId: part.manufacturerId } : {}),
+						...(part.value ? { value: part.value } : {}),
+						...(part.params && Object.keys(part.params).length ? { params: part.params } : {}),
 					};
 					lock.provenance = { ...lock.provenance, at: now, note: `${lock.provenance.note ?? ''} | rebaseline@${now}`.trim() };
 					appendHistory(doc, { action: 'approved', lockId: lock.id, by: 'human', note: '更新基线（批量）' });
@@ -1812,6 +1923,7 @@ export async function selftest(designator?: string): Promise<any> {
 	lockSelected,
 	updateLock,
 	deleteLock,
+	getLockDetail,
 	runCheck,
 	setWorkMode,
 	setProjectFolder,

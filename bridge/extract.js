@@ -53,6 +53,13 @@ const parts = comps.filter(c => kindOf(c) === "part")
     footprintUuid: c.footprint ? c.footprint.uuid : "",
     supplierId: c.supplierId || "",
     manufacturerId: c.manufacturerId || "",
+    value: (c.otherProperty && c.otherProperty["Value"]) || "",
+    params: (function (o) {
+      const keys = ["Tolerance", "Voltage Rated", "Temperature Coefficient", "Power", "Dielectric", "Precision"];
+      const out = {};
+      if (o) for (const k of keys) if (o[k]) out[k] = String(o[k]).trim();
+      return out;
+    })(c.otherProperty),
     inBom: c.addIntoBom !== false,
     inPcb: c.addIntoPcb !== false,
     locked: (c.locked === undefined ? null : c.locked)
