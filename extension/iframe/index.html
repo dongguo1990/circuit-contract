@@ -56,7 +56,7 @@
 
   <main>
     <section id="locks" class="active">
-      <p class="small">点击任意一行 → 在画布上定位该对象（原理图优先，其次 PCB）。</p>
+      <p class="small">点击任意一行 → 在画布上定位该对象。<span id="status" style="color:#4c9ffe"></span></p>
       <table>
         <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th></tr></thead>
         <tbody id="lockRows"><tr><td colspan="6" class="empty">等待扩展回传数据…</td></tr></tbody>
@@ -123,7 +123,7 @@
         lockRows.innerHTML = '<tr><td colspan="6" class="empty">当前工程还没有契约：回到编辑器用「一键锁定」或「契约考古：扫描注记」创建</td></tr>';
       } else {
         lockRows.innerHTML = locks.map(l =>
-          '<tr class="clickable" data-id="' + esc(l.id) + '">'
+          '<tr class="clickable" data-id="' + esc(l.id) + '" onclick="ccLocate(\'' + esc(l.id) + '\')">'
           + '<td><code>' + esc(l.id) + '</code></td>'
           + '<td>' + esc(l.type) + '</td>'
           + '<td>' + esc(l.target || '') + '</td>'
@@ -140,7 +140,7 @@
       checkAt.textContent = '检查于 ' + (payload.at || '');
       if (!rows.length) { checkRows.innerHTML = '<tr><td colspan="5" class="empty">没有可检查的契约</td></tr>'; return; }
       checkRows.innerHTML = rows.map(r =>
-        '<tr class="clickable" data-id="' + esc(r.lockId) + '">'
+        '<tr class="clickable" data-id="' + esc(r.lockId) + '" onclick="ccLocate(\'' + esc(r.lockId) + '\')">'
         + '<td>' + statusBadge(r.status) + '</td>'
         + '<td><code>' + esc(r.lockId) + '</code></td>'
         + '<td>' + esc(r.target || '') + '</td>'
@@ -169,11 +169,24 @@
     });
 
     // 行点击 → 定位
+    window.ccLocate = function (id) {
+      const st = document.getElementById('status');
+      if (st) st.textContent = '  → 正在定位 ' + id;
+      send({ type: 'locate', lockId: id });
+    };
+
     document.addEventListener('click', e => {
       const btn = e.target.closest('[data-approve]');
-      if (btn) { e.stopPropagation(); send({ type: 'approve', lockId: btn.getAttribute('data-approve') }); return; }
-      const tr = e.target.closest('tr[data-id]');
-      if (tr) send({ type: 'locate', lockId: tr.getAttribute('data-id') });
+      if (btn) { e.stopPropagation(); send({ type: 'approve', lockId: btn.getAttribute('data-approve') }); }
+    });
+
+    window.addEventListener('message', ev => {
+      const d = ev.data;
+      if (!d || d.__cc !== 1) return;
+      if (d.type === 'located') {
+        const st = document.getElementById('status');
+        if (st) st.textContent = '  → ' + (d.payload && d.payload.msg ? d.payload.msg : '完成');
+      }
     });
 
     $('btnCheck').addEventListener('click', () => {

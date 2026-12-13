@@ -132,6 +132,27 @@ export function about(): void {
 	);
 }
 
+export async function openDockPanel(): Promise<void> {
+	try {
+		let vw = 1600;
+		try { const vp: any = await eda.sys_Window.getViewportSize(); vw = vp?.width ?? vp?.w ?? vw; } catch { /* 默认值 */ }
+		const w = 380, h = Math.max(600, Math.round((await eda.sys_Window.getViewportSize().catch(() => ({ height: 900 })) as any)?.height ?? 900) - 100);
+		const x = Math.max(0, vw - w - 8);
+		const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, w, h, 'cc-dock', {
+			title: '契约 · 停靠',
+			grayscaleMask: false,
+			minimizeButton: true,
+			maximizeButton: false,
+			x,
+			y: 56,
+		});
+		if (!ok) eda.sys_ToastMessage.showMessage('停靠面板打开失败', 'error');
+	}
+	catch (err: any) {
+		eda.sys_ToastMessage.showMessage(`打开停靠面板失败：${err?.message ?? err}`, 'error');
+	}
+}
+
 export async function openPanel(): Promise<void> {
 	const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, 820, 560, PANEL_ID, {
 		title: 'CircuitContract · 电路契约',
@@ -1133,10 +1154,8 @@ async function handlePanelMessage(ev: any): Promise<void> {
 			return;
 		}
 		if (d.type === 'locate') {
-			// 面板本身是一个 Dialog 窗口：会挡住画布，也可能阻止文档激活。
-			// 因此先收起面板，再定位，最后用 toast 反馈（用户可从菜单重新打开）。
-			try { await eda.sys_IFrame.hideIFrame(PANEL_ID); } catch { /* 非扩展环境 */ }
-			await new Promise(r => setTimeout(r, 300));
+			// 停靠模式下面板只占右侧 380px，不遮挡画布：不再收起，直接定位。
+			// （早期悬浮大面板会盖住画布，所以那时才 hide；现在默认停靠。）
 
 			let r: { ok: boolean, msg: string };
 			try {
@@ -1151,10 +1170,7 @@ async function handlePanelMessage(ev: any): Promise<void> {
 			).catch(() => undefined);
 
 			reply('located', r);
-			eda.sys_ToastMessage.showMessage(
-				r.ok ? `${r.msg}（面板已收起，可从菜单重新打开）` : r.msg,
-				r.ok ? 'success' : 'warn',
-			);
+			eda.sys_ToastMessage.showMessage(r.msg, r.ok ? 'success' : 'warn');
 			return;
 		}
 		if (d.type === 'approve') {
@@ -1414,6 +1430,7 @@ export async function selftest(designator?: string): Promise<any> {
 
 /** 供 CLI 自测调用：把关键函数挂到 globalThis（仅本扩展上下文可见）。 */
 (globalThis as any).__cc = {
+	handlePanelMessage,
 	locateLock,
 	approveLock,
 	lockSelectionQuick,
