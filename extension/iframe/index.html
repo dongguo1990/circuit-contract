@@ -52,6 +52,10 @@
   #modal .field { margin-bottom:10px; }
   #modal label { display:block; color:var(--dim); font-size:11.5px; margin-bottom:4px; }
   #modal .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
+
+  #toast { position: fixed; left: 12px; right: 12px; bottom: 34px; background:#2f3b4d; border:1px solid #3d4b60; color:var(--fg);
+           padding:8px 10px; border-radius:8px; font-size:12px; display:none; z-index:200; box-shadow:0 4px 16px rgba(0,0,0,.4); }
+  #toast.show { display:block; }
 </style>
 </head>
 <body>
@@ -141,6 +145,7 @@
 
   <footer id="footer">数据来源：直连扩展（parent.__cc）</footer>
 
+  <div id="toast"></div>
   <div id="mask">
     <div id="modal">
       <h3 id="modalTitle">编辑</h3>
@@ -167,7 +172,16 @@
     const strengthBadge = s => badge(s === 'hard' ? 'hard' : (s === 'soft' ? 'soft' : 'adv'), s);
     const statusBadge = s => badge(s === 'PASS' ? 'pass' : (s === 'WARN' ? 'warn' : (s === 'FAIL' ? 'fail' : 'adv')), s);
 
-    function setStatus(t) { statusEl.textContent = t; }
+    let toastTimer = null;
+    function setStatus(t) {
+      statusEl.textContent = t;
+      const el = $('toast');
+      if (!el) return;
+      el.textContent = t;
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
+    }
 
     async function call(fn, ...args) {
       if (!cc || typeof cc[fn] !== 'function') throw new Error('直连不可用：请重启客户端或用菜单操作');

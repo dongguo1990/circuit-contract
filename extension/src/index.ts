@@ -18,7 +18,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.6.0';
+const CC_VERSION = '0.6.2';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -1716,7 +1716,13 @@ export async function importContracts(): Promise<void> {
 
 		if (!paths || !paths.length) return;
 
-		const first: any = paths[0];
+		// 归一化：这个对话框在不同版本可能返回 string / string[] / File / {path}
+		let first: any = paths;
+		if (Array.isArray(paths)) first = paths[0];
+		if (first && typeof first === 'object' && typeof (first as any).text !== 'function') {
+			first = (first as any).path ?? (first as any).filePath ?? (first as any).uri ?? '';
+		}
+
 		let file: any = null;
 
 		if (first && typeof first.text === 'function') {
