@@ -18,6 +18,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
+const CC_VERSION = '0.5.3';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -92,7 +93,8 @@ function panelPayload(doc: ContractDoc, project: string): PanelPayload {
 		type: l.type,
 		title: l.title,
 		strength: l.strength,
-		target: l.anchor.humanRef,
+		target: subjectMembers(l).map(m => m.ref).filter(Boolean).join('+'),
+		members: subjectMembers(l).length,
 		note: (l.provenance.note || '').replace(/\s*\|\s*rebaseline@\S+/g, ''),
 		how: l.provenance.how,
 		at: fmtTime(l.provenance.at),
@@ -1746,8 +1748,9 @@ export async function applyAnnotationProposals(indices?: number[]): Promise<{ ap
 				note: `${p.reason}｜原文：${p.source.text}｜位置：${p.source.page}/${p.source.primitiveId}`,
 			},
 		};
+		(lock as any).subject = { kind: 'part', members: [{ ref: p.designator, anchor: lock.anchor, expect: lock.expect }] };
 		// 同位号+同类型：若已有人工契约，则把注记原文并入它的 provenance（保留证据，不叠加）
-		const existing = doc.locks.find(l => l.anchor.humanRef === part.designator && l.type === p.type);
+		const existing = doc.locks.find(l => subjectKey(l) === part.designator && l.type === p.type);
 		if (existing && existing.provenance.how !== 'annotation') {
 			const tag = `注记：${p.source.text}`;
 			if (!String(existing.provenance.note || '').includes(tag)) {
@@ -1755,7 +1758,7 @@ export async function applyAnnotationProposals(indices?: number[]): Promise<{ ap
 			}
 			continue;
 		}
-		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === part.designator && l.type === p.type));
+		doc.locks = doc.locks.filter(l => !(subjectKey(l) === part.designator && l.type === p.type));
 		doc.locks.push(lock);
 		appendHistory(doc, { action: 'mined', lockId: id, by: 'human', note: `注记挖掘：${p.source.text.slice(0, 40)}` });
 		applied++;

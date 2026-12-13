@@ -48,7 +48,7 @@
   <div id="grip" title="拖动调整宽度（双击恢复 380）"></div>
   <header>
     <h1>CircuitContract · 电路契约</h1>
-    <span class="tag" id="connTag">连接中…</span><span class="tag" id="modeTag">—</span><span class="tag" id="verTag">v0.4.11</span>
+    <span class="tag" id="connTag">连接中…</span><span class="tag" id="modeTag">—</span><span class="tag" id="verTag">—</span>
     <span class="tag" id="countTag">—</span>
   </header>
 
@@ -136,6 +136,8 @@
       const c = payload.counts || {};
       connTag.textContent = payload.error ? '未连接' : '已连接';
       connTag.className = 'tag ' + (payload.error ? '' : 'ok');
+      const vt = document.getElementById('verTag');
+      if (vt && payload.version) vt.textContent = 'v' + payload.version;
       countTag.textContent = '契约 ' + (c.total||0) + ' · hard ' + (c.hard||0) + ' · soft ' + (c.soft||0) + ' · advisory ' + (c.advisory||0);
 
       if (!locks.length) {

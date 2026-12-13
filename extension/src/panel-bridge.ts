@@ -15,6 +15,7 @@ export interface PanelLock {
 	type: string
 	title?: string
 	strength: string
+	members?: number
 	target?: string
 	note?: string
 	how?: string
@@ -24,6 +25,7 @@ export interface PanelLock {
 export interface PanelPayload {
 	project: string
 	generatedAt: string
+	version?: string
 	locks: PanelLock[]
 	counts: { total: number, hard: number, soft: number, advisory: number }
 	lastAction?: any
