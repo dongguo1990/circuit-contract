@@ -56,7 +56,7 @@
 
   <main>
     <section id="locks" class="active">
-      <p class="small">点击任意一行 → 在画布上定位该对象。<span id="status" style="color:#4c9ffe"></span></p>
+      <p class="small">面板只读：定位/批准请用菜单「电路契约 → 定位契约…」。<button class="act" onclick="location.reload()" style="margin-left:8px">刷新</button><span id="status" style="color:#4c9ffe"></span></p>
       <table>
         <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th></tr></thead>
         <tbody id="lockRows"><tr><td colspan="6" class="empty">等待扩展回传数据…</td></tr></tbody>
@@ -65,7 +65,7 @@
 
     <section id="review">
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-        <button class="act" id="btnCheck">运行检查</button>
+        <button class="act" onclick="location.reload()">刷新（检查请用菜单）</button>
         <span class="small" id="checkAt"></span>
       </div>
       <table>
@@ -76,7 +76,7 @@
 
     <section id="approve">
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-        <button class="act" id="btnHistory">刷新时间线</button>
+        <button class="act" onclick="location.reload()">刷新时间线</button>
         <span class="small">批准动作会写入 provenance 与 history，可追溯</span>
       </div>
       <div id="timeline"><p class="empty">点「刷新时间线」加载</p></div>
