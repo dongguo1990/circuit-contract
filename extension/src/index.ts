@@ -18,7 +18,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.5.5';
+const CC_VERSION = '0.6.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -113,6 +113,125 @@ function panelPayload(doc: ContractDoc, project: string): PanelPayload {
 	catch { lastAction = null; }
 
 	return { project, generatedAt: fmtTime(nowIso()), version: CC_VERSION, locks, counts, lastAction };
+}
+
+/** 面板：一次取回契约数据 + 设置 + 选中数。 */
+export async function getPanelState(): Promise<any> {
+	const info = await projectInfo();
+	const doc = await loadDocAsync(info.uuid, info.name);
+	const payload = panelPayload(doc, info.name || info.uuid);
+
+	let workDir = '';
+	try { workDir = await projectFolder(); } catch { workDir = ''; }
+
+	let mode = 'personal';
+	try {
+		const m = eda.sys_Storage.getExtensionUserConfig('cc:mode');
+		if (m === 'collaboration') mode = 'collaboration';
+	}
+	catch { /* 默认个人模式 */ }
+
+	let selection = 0;
+	try {
+		const sel = await eda.sch_SelectControl.getAllSelectedPrimitives();
+		selection = (sel || []).length;
+	}
+	catch { selection = 0; }
+
+	return { ...payload, settings: { mode, workDir, version: CC_VERSION }, selection };
+}
+
+/** 面板：把当前选中对象锁成契约。 */
+export async function lockSelected(opts?: { type?: string; strength?: string; reason?: string }): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const prep = await prepareSelection();
+		if ('error' in prep) return { ok: false, msg: prep.error };
+
+		const type = opts?.type || 'identity';
+		const strength = (opts?.strength as any) || (type === 'note' ? 'advisory' : 'hard');
+		await commitLocks(prep.parts, type, opts?.reason || '', prep.projectUuid, prep.projectName, strength);
+
+		return { ok: true, msg: `已锁定 ${prep.parts.map(p => p.designator).join('+')}（${type}/${strength}）` };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `锁定失败：${e?.message ?? e}` };
+	}
+}
+
+/** 面板：修改单条契约的强度 / 理由 / 启用状态。 */
+export async function updateLock(id: string, patch: { strength?: string; reason?: string; enabled?: boolean }): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const lock = doc.locks.find(l => l.id === id);
+		if (!lock) return { ok: false, msg: `契约 ${id} 不存在` };
+
+		if (patch.strength) lock.strength = patch.strength as any;
+		if (typeof patch.enabled === 'boolean') (lock as any).enabled = patch.enabled;
+		if (typeof patch.reason === 'string') {
+			lock.provenance = { ...lock.provenance, at: nowIso(), note: patch.reason };
+		}
+		appendHistory(doc, { action: 'updated', lockId: id, by: 'human', note: '面板编辑' });
+
+		const ok = await saveDoc(doc);
+		return { ok, msg: ok ? `已更新 ${id}` : '保存失败' };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `更新失败：${e?.message ?? e}` };
+	}
+}
+
+/** 面板：删除单条契约。 */
+export async function deleteLock(id: string): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const before = doc.locks.length;
+		doc.locks = doc.locks.filter(l => l.id !== id);
+		if (doc.locks.length === before) return { ok: false, msg: `契约 ${id} 不存在` };
+
+		appendHistory(doc, { action: 'deleted', lockId: id, by: 'human', note: '面板删除' });
+		const ok = await saveDoc(doc);
+		return { ok, msg: ok ? `已删除 ${id}，剩余 ${doc.locks.length} 条` : '保存失败' };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `删除失败：${e?.message ?? e}` };
+	}
+}
+
+/** 面板：运行检查并返回结构化结果。 */
+export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalRow[], summary: Record<string, number>, msg?: string }> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		if (!doc.locks.length) return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: '没有契约可检查' };
+
+		const snapshot = await withSchematicPage(async () => readParts());
+		const rows = await evalRows(doc, snapshot);
+		const summary = {
+			PASS: rows.filter(r => r.status === 'PASS').length,
+			WARN: rows.filter(r => r.status === 'WARN').length,
+			FAIL: rows.filter(r => r.status === 'FAIL').length,
+			UNRESOLVED: rows.filter(r => r.status === 'UNRESOLVED').length,
+			SKIP: rows.filter(r => r.status === 'SKIP').length,
+		};
+		return { ok: true, at: fmtTime(nowIso()), rows, summary };
+	}
+	catch (e: any) {
+		return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: String(e?.message ?? e) };
+	}
+}
+
+/** 面板：设置工作模式（personal / collaboration）。 */
+export async function setWorkMode(mode: string): Promise<{ ok: boolean, msg: string }> {
+	const m = mode === 'collaboration' ? 'collaboration' : 'personal';
+	try {
+		await eda.sys_Storage.setExtensionUserConfig('cc:mode', m);
+		return { ok: true, msg: m === 'personal' ? '已切换为个人模式' : '已切换为协作模式' };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `切换失败：${e?.message ?? e}` };
+	}
 }
 
 /** 直连模式下面板直接调用：返回当前工程的可渲染数据。 */
@@ -805,6 +924,7 @@ async function commitLocks(
 	reason: string,
 	projectUuid: string,
 	projectName: string,
+	strengthOverride?: 'hard' | 'soft' | 'advisory',
 ): Promise<void> {
 	const doc = await loadDocAsync(projectUuid, projectName);
 	const stamp = Date.now().toString(36);
@@ -817,7 +937,7 @@ async function commitLocks(
 		id: `L-${stamp}-1`,
 		type,
 		title: `${members.map(m => m.ref).join('+')} ${type}`,
-		strength: type === 'note' ? 'advisory' : 'hard',
+		strength: strengthOverride ?? (type === 'note' ? 'advisory' : 'hard'),
 		anchor: members[0].anchor,
 		expect: members[0].expect,
 		provenance: { how: 'selection', by: 'user', at: nowIso(), note: reason || '' },
@@ -1638,6 +1758,15 @@ export async function selftest(designator?: string): Promise<any> {
 
 /** 供 CLI 自测调用：把关键函数挂到 globalThis（仅本扩展上下文可见）。 */
 (globalThis as any).__cc = {
+	getPanelState,
+	lockSelected,
+	updateLock,
+	deleteLock,
+	runCheck,
+	setWorkMode,
+	setProjectFolder,
+	exportContracts,
+	importContracts,
 	getPanelPayload,
 	resizeDockPanel,
 	locateContract,
@@ -1657,7 +1786,7 @@ export async function selftest(designator?: string): Promise<any> {
 	diagnose,
 	scanAnnotations,
 	applyAnnotationProposals,
-	version: '0.2.7',
+	version: CC_VERSION,
 };
 
 // ---------------------------------------------------------------------------

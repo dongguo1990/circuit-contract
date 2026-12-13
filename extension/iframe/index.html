@@ -8,20 +8,25 @@
   :root { --bg:#1b1d21; --panel:#23262b; --line:#33373d; --fg:#e6e8ea; --dim:#9aa0a6; --accent:#4c9ffe; --ok:#48b881; --warn:#d9a441; --fail:#e05c5c; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.6 "Segoe UI","Microsoft YaHei",sans-serif; height:100vh; display:flex; flex-direction:column; }
-  header { padding:10px 14px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
-  header h1 { font-size:14px; margin:0; font-weight:600; }
-  .tag { font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:10px; padding:1px 8px; }
+  header { padding:10px 12px 8px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  header h1 { font-size:14px; margin:0 4px 0 0; font-weight:600; }
+  .tag { font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:10px; padding:1px 8px; white-space:nowrap; }
   .tag.ok { color:var(--ok); border-color:var(--ok); }
-  nav { display:flex; gap:4px; padding:8px 12px 0; border-bottom:1px solid var(--line); }
+  nav { display:flex; gap:4px; padding:6px 12px 0; border-bottom:1px solid var(--line); }
   nav button { background:none; border:none; color:var(--dim); padding:7px 12px; cursor:pointer; border-bottom:2px solid transparent; font-size:13px; }
   nav button.active { color:var(--fg); border-bottom-color:var(--accent); }
-  main { flex:1; overflow:auto; padding:14px; }
+  main { flex:1; overflow:auto; padding:12px; }
   section { display:none; } section.active { display:block; }
+  .toolbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  select, input[type=text], textarea { background:#2b2f35; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:12px; font-family:inherit; }
+  textarea { width:100%; min-height:64px; resize:vertical; }
+  button.act { background:#2f3b4d; color:var(--fg); border:1px solid #3d4b60; border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }
+  button.act:hover { background:#3a4a61; }
+  button.act.primary { background:#2f5d8a; border-color:#3d76ad; }
+  button.act.danger { background:#5a2f2f; border-color:#7a3d3d; }
   table { width:100%; border-collapse:collapse; }
-  th,td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); font-size:12.5px; vertical-align:top; }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:12.5px; vertical-align:top; }
   th { color:var(--dim); font-weight:500; }
-  tbody tr.clickable { cursor:pointer; }
-  tbody tr.clickable:hover { background:#282c32; }
   .badge { font-size:11px; padding:1px 7px; border-radius:8px; border:1px solid; white-space:nowrap; }
   .hard { color:var(--fail); border-color:var(--fail); }
   .soft { color:var(--warn); border-color:var(--warn); }
@@ -29,306 +34,306 @@
   .pass { color:var(--ok); border-color:var(--ok); }
   .warn { color:var(--warn); border-color:var(--warn); }
   .fail { color:var(--fail); border-color:var(--fail); }
-  .empty { color:var(--dim); text-align:center; padding:28px 0; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:12px; }
-  .row { display:flex; justify-content:space-between; padding:5px 0; color:var(--dim); }
+  .empty { color:var(--dim); text-align:center; padding:26px 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-bottom:10px; }
+  .row { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:5px 0; color:var(--dim); }
   .row b { color:var(--fg); font-weight:500; }
-  footer { padding:8px 14px; border-top:1px solid var(--line); color:var(--dim); font-size:11.5px; }
+  footer { padding:6px 14px; border-top:1px solid var(--line); color:var(--dim); font-size:11.5px; }
   code { background:#2b2f35; padding:1px 5px; border-radius:4px; }
-  button.act { background:#2f3b4d; color:var(--fg); border:1px solid #3d4b60; border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }
-  button.act:hover { background:#3a4a61; }
   .small { font-size:11.5px; color:var(--dim); }
-
-  #grip { position: fixed; left: 0; top: 0; bottom: 0; width: 7px; cursor: col-resize; background: transparent; z-index: 99; }
-  #grip:hover, #grip.dragging { background: rgba(76,159,254,.45); }
-  body { padding-left: 7px; }
+  #status { color:var(--accent); font-size:11.5px; }
+  #grip { position:fixed; left:0; top:0; bottom:0; width:7px; cursor:col-resize; background:transparent; z-index:99; }
+  #grip:hover, #grip.dragging { background:rgba(76,159,254,.45); }
+  body { padding-left:7px; }
+  #mask { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; z-index:100; }
+  #mask.show { display:flex; align-items:center; justify-content:center; }
+  #modal { background:#262a30; border:1px solid var(--line); border-radius:10px; width:min(360px, 88vw); padding:14px; }
+  #modal h3 { margin:0 0 10px; font-size:13px; }
+  #modal .field { margin-bottom:10px; }
+  #modal label { display:block; color:var(--dim); font-size:11.5px; margin-bottom:4px; }
+  #modal .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
 </style>
 </head>
 <body>
   <div id="grip" title="拖动调整宽度（双击恢复 380）"></div>
+
   <header>
     <h1>CircuitContract · 电路契约</h1>
-    <span class="tag" id="connTag">连接中…</span><span class="tag" id="modeTag">—</span><span class="tag" id="verTag">—</span>
+    <span class="tag" id="connTag">连接中…</span>
+    <span class="tag" id="modeTag">—</span>
+    <span class="tag" id="verTag">—</span>
     <span class="tag" id="countTag">—</span>
   </header>
 
   <nav>
     <button class="active" data-tab="locks">契约</button>
-    <button data-tab="review">变更审阅</button>
-    <button data-tab="approve">审批</button>
-    <button data-tab="knowledge">知识包</button>
+    <button data-tab="review">审阅</button>
+    <button data-tab="settings">设置</button>
   </nav>
 
   <main>
     <section id="locks" class="active">
-      <p class="small">面板只读：定位/批准请用菜单「电路契约 → 定位契约…」。<button class="act" onclick="location.reload()" style="margin-left:8px">刷新</button><span id="status" style="color:#4c9ffe"></span></p>
+      <div class="toolbar">
+        <select id="newType">
+          <option value="identity">同一性 identity</option>
+          <option value="presence">存在性 presence</option>
+          <option value="note">注记 note</option>
+        </select>
+        <select id="newStrength">
+          <option value="hard">hard</option>
+          <option value="soft">soft</option>
+          <option value="advisory">advisory</option>
+        </select>
+        <input type="text" id="newReason" placeholder="理由（可空）" style="flex:1;min-width:120px" />
+        <button class="act primary" id="btnAdd">新增自选中 <span id="selCount">0</span></button>
+        <button class="act" id="btnRefresh">刷新</button>
+      </div>
+      <p class="small" id="status">就绪</p>
       <table>
-        <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th></tr></thead>
-        <tbody id="lockRows"><tr><td colspan="6" class="empty">等待扩展回传数据…</td></tr></tbody>
+        <thead><tr><th>ID</th><th>类型</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th><th></th></tr></thead>
+        <tbody id="lockRows"><tr><td colspan="7" class="empty">正在读取…</td></tr></tbody>
       </table>
     </section>
 
     <section id="review">
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-        <button class="act" onclick="location.reload()">刷新（检查请用菜单）</button>
+      <div class="toolbar">
+        <button class="act primary" id="btnCheck">运行检查</button>
         <span class="small" id="checkAt"></span>
       </div>
+      <div id="checkSummary" class="small"></div>
       <table>
         <thead><tr><th>状态</th><th>契约</th><th>对象</th><th>说明</th><th></th></tr></thead>
         <tbody id="checkRows"><tr><td colspan="5" class="empty">点「运行检查」开始</td></tr></tbody>
       </table>
     </section>
 
-    <section id="approve">
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-        <button class="act" onclick="location.reload()">刷新时间线</button>
-        <span class="small">批准动作会写入 provenance 与 history，可追溯</span>
-      </div>
-      <div id="timeline"><p class="empty">点「刷新时间线」加载</p></div>
-    </section>
-
-    <section id="knowledge">
+    <section id="settings">
       <div class="card">
-        <div class="row"><span>状态</span><b>设计中</b></div>
-        <div class="row"><span>首批</span><b>电源 / 复位 / 时钟 / 接口 / 结构</b></div>
+        <div class="row"><span>工作目录</span><b id="workDir">—</b></div>
+        <div class="row"><span>用于写入 <code>.cc/contracts.json</code></span>
+          <button class="act" id="btnPickDir">选择目录…</button></div>
       </div>
-      <p class="empty">知识包默认 advisory，逐条可升级为 soft/hard。</p>
+
+      <div class="card">
+        <div class="row"><span>工作模式</span><b>
+          <label><input type="radio" name="mode" value="personal" /> 个人模式</label>
+          <label style="margin-left:10px"><input type="radio" name="mode" value="collaboration" /> 协作模式</label>
+        </b></div>
+        <div class="small" id="modeHint"></div>
+      </div>
+
+      <div class="card">
+        <div class="row"><span>契约文件</span>
+          <span>
+            <button class="act" id="btnExport">导出…</button>
+            <button class="act" id="btnImport">导入…</button>
+          </span></div>
+        <div class="small">导出为 JSON，可进 git；导入会与当前契约合并（同 id 覆盖）。</div>
+      </div>
+
+      <div class="card">
+        <div class="row"><span>诊断</span><button class="act" id="btnDiag">自检…</button></div>
+        <div class="row"><span>关于</span><b>CircuitContract v<span id="aboutVer">—</span></b></div>
+      </div>
     </section>
   </main>
 
-  <footer id="footer">数据来源：扩展实时回传（postMessage）</footer>
+  <footer id="footer">数据来源：直连扩展（parent.__cc）</footer>
+
+  <div id="mask">
+    <div id="modal">
+      <h3 id="modalTitle">编辑</h3>
+      <div id="modalBody"></div>
+      <div class="actions">
+        <button class="act" id="modalCancel">取消</button>
+        <button class="act primary" id="modalOk">确定</button>
+      </div>
+    </div>
+  </div>
 
   <script>
-    window.onerror = function (msg, src, line) {
-      try {
-        const t = document.getElementById('modeTag');
-        if (t) t.textContent = 'JS错误 L' + line;
-        const s = document.getElementById('status');
-        if (s) s.textContent = '  → ' + msg;
-      } catch (e) { /* ignore */ }
-    };
-
-    let directBridge = null;
-    try {
-      if (parent && parent.__cc && typeof parent.__cc.locateLock === 'function') directBridge = parent.__cc;
-    } catch (e) { directBridge = null; }
-
     const $ = id => document.getElementById(id);
-    const connTag = $('connTag'), countTag = $('countTag'), lockRows = $('lockRows'),
-          checkRows = $('checkRows'), checkAt = $('checkAt'), timeline = $('timeline'), footer = $('footer');
-    let gotData = false;
+    let cc = null;
+    try { if (parent && parent.__cc) cc = parent.__cc; } catch (e) { cc = null; }
+
+    const connTag = $('connTag'), modeTag = $('modeTag'), verTag = $('verTag'), countTag = $('countTag');
+    const statusEl = $('status'), footer = $('footer');
+    const lockRows = $('lockRows'), selCount = $('selCount');
+    let state = null;
 
     const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
-    const send = msg => { try { parent.postMessage(Object.assign({ __cc:1 }, msg), '*'); } catch (e) {} };
+    const badge = (cls, text) => '<span class="badge ' + cls + '">' + esc(text) + '</span>';
+    const strengthBadge = s => badge(s === 'hard' ? 'hard' : (s === 'soft' ? 'soft' : 'adv'), s);
+    const statusBadge = s => badge(s === 'PASS' ? 'pass' : (s === 'WARN' ? 'warn' : (s === 'FAIL' ? 'fail' : 'adv')), s);
 
-    function strengthBadge(s) {
-      const cls = s === 'hard' ? 'hard' : (s === 'soft' ? 'soft' : 'adv');
-      return '<span class="badge ' + cls + '">' + esc(s) + '</span>';
+    function setStatus(t) { statusEl.textContent = t; }
+
+    async function call(fn, ...args) {
+      if (!cc || typeof cc[fn] !== 'function') throw new Error('直连不可用：请重启客户端或用菜单操作');
+      return await cc[fn](...args);
     }
-    function statusBadge(s) {
-      const cls = s === 'PASS' ? 'pass' : (s === 'WARN' ? 'warn' : (s === 'FAIL' ? 'fail' : 'adv'));
-      return '<span class="badge ' + cls + '">' + esc(s) + '</span>';
-    }
 
-    function renderLocks(payload) {
-      gotData = true;
-      const locks = payload.locks || [];
-      const c = payload.counts || {};
-      connTag.textContent = payload.error ? '未连接' : '已连接';
-      connTag.className = 'tag ' + (payload.error ? '' : 'ok');
-      const vt = document.getElementById('verTag');
-      if (vt && payload.version) vt.textContent = 'v' + payload.version;
-      countTag.textContent = '契约 ' + (c.total||0) + ' · hard ' + (c.hard||0) + ' · soft ' + (c.soft||0) + ' · advisory ' + (c.advisory||0);
+    function renderState() {
+      if (!state) return;
+      connTag.textContent = '已连接';
+      connTag.className = 'tag ok';
+      modeTag.textContent = state.settings.mode === 'collaboration' ? '协作模式' : '个人模式';
+      verTag.textContent = 'v' + (state.version || state.settings.version || '?');
+      $('aboutVer').textContent = state.version || state.settings.version || '?';
+      countTag.textContent = '契约 ' + (state.counts.total||0) + ' · hard ' + (state.counts.hard||0) + ' · soft ' + (state.counts.soft||0) + ' · advisory ' + (state.counts.advisory||0);
+      selCount.textContent = state.selection || 0;
+      $('workDir').textContent = state.settings.workDir || '（未设置，契约只存扩展配置/镜像）';
+      document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === state.settings.mode; });
+      $('modeHint').textContent = state.settings.mode === 'collaboration'
+        ? '协作模式：角色与权限（owner/designer/reviewer/agent）将在 v0.6.1 生效；当前仅记录模式。'
+        : '个人模式：所有操作对当前用户开放。';
 
+      const locks = state.locks || [];
       if (!locks.length) {
-        lockRows.innerHTML = '<tr><td colspan="6" class="empty">当前工程还没有契约：回到编辑器用「一键锁定」或「契约考古：扫描注记」创建</td></tr>';
+        lockRows.innerHTML = '<tr><td colspan="7" class="empty">还没有契约：在原理图选中对象后点「新增自选中」</td></tr>';
       } else {
         lockRows.innerHTML = locks.map(l =>
-          '<tr class="clickable" data-id="' + esc(l.id) + '" onclick="ccLocate(\'' + esc(l.id) + '\')">'
+          '<tr data-id="' + esc(l.id) + '">'
           + '<td><code>' + esc(l.id) + '</code></td>'
           + '<td>' + esc(l.type) + '</td>'
           + '<td>' + esc(l.target || '') + '</td>'
           + '<td>' + strengthBadge(l.strength) + '</td>'
           + '<td>' + esc(l.how || '') + '</td>'
-          + '<td class="small">' + esc((l.note || '').slice(0, 140)) + '</td></tr>'
-        ).join('');
+          + '<td class="small">' + esc((l.note || '').slice(0, 120)) + '</td>'
+          + '<td><button class="act" data-edit="' + esc(l.id) + '">改</button> '
+          + '<button class="act danger" data-del="' + esc(l.id) + '">删</button></td>'
+          + '</tr>').join('');
       }
-      if (payload.lastAction && payload.lastAction.type === 'locate') {
-        const st = document.getElementById('status');
-        if (st) st.textContent = '  → ' + (payload.lastAction.msg || '');
-        stopLocateWait();
-      }
-      footer.textContent = '工程：' + (payload.project || '(未命名)') + ' · 生成于 ' + (payload.generatedAt || '') + ' · 共 ' + (c.total||0) + ' 条';
+      footer.textContent = '工程：' + (state.project || '') + ' · ' + (state.generatedAt || '') + ' · 共 ' + (state.counts.total||0) + ' 条';
     }
 
-    function renderCheck(payload) {
-      const rows = payload.rows || [];
-      checkAt.textContent = '检查于 ' + (payload.at || '');
-      if (!rows.length) { checkRows.innerHTML = '<tr><td colspan="5" class="empty">没有可检查的契约</td></tr>'; return; }
-      checkRows.innerHTML = rows.map(r =>
-        '<tr class="clickable" data-id="' + esc(r.lockId) + '" onclick="ccLocate(\'' + esc(r.lockId) + '\')">'
-        + '<td>' + statusBadge(r.status) + '</td>'
-        + '<td><code>' + esc(r.lockId) + '</code></td>'
-        + '<td>' + esc(r.target || '') + '</td>'
-        + '<td class="small">' + esc(r.detail || '') + '</td>'
-        + '<td>' + ((r.status === 'FAIL' || r.status === 'WARN')
-            ? '<button class="act" data-approve="' + esc(r.lockId) + '">批准</button>' : '') + '</td></tr>'
-      ).join('');
-    }
-
-    function renderHistory(payload) {
-      const evs = (payload.events || []).slice().reverse();
-      if (!evs.length) { timeline.innerHTML = '<p class="empty">还没有历史记录</p>'; return; }
-      timeline.innerHTML = '<table><thead><tr><th>时间</th><th>动作</th><th>契约</th><th>说明</th></tr></thead><tbody>'
-        + evs.map(e => '<tr><td>' + esc((e.at || '').replace('T', ' ').slice(0, 19)) + '</td><td>' + esc(e.action)
-          + '</td><td><code>' + esc(e.lockId || '') + '</code></td><td class="small">' + esc(e.note || '') + '</td></tr>').join('')
-        + '</tbody></table>';
-    }
-
-    window.addEventListener('message', ev => {
-      const d = ev.data;
-      if (!d || d.__cc !== 1) return;
-      if (d.type === 'data') renderLocks(d.payload || {});
-      else if (d.type === 'checkResult') renderCheck(d.payload || {});
-      else if (d.type === 'history') renderHistory(d.payload || {});
-      else if (d.type === 'located' && d.payload && !d.payload.ok) { /* toast 由扩展弹 */ }
-    });
-
-    // 行点击 → 定位
-    let locateTimer = null;
-    let locatePoll = null;
-
-    function stopLocateWait() {
-      if (locateTimer) { clearTimeout(locateTimer); locateTimer = null; }
-      if (locatePoll) { clearInterval(locatePoll); locatePoll = null; }
-    }
-
-    window.ccLocate = function (id) {
-      const st = document.getElementById('status');
-      if (st) st.textContent = '  → 正在定位 ' + id;
-
-      if (directBridge) {
-        directBridge.locateLock(id).then(r => {
-          if (st) st.textContent = '  → ' + (r && r.msg ? r.msg : '完成');
-        }).catch(e => {
-          if (st) st.textContent = '  → 直连失败：' + (e && e.message ? e.message : e);
-        });
-        return;
-      }
-
-      send({ type: 'locate', lockId: id });
-      stopLocateWait();
-      let n = 0;
-      locatePoll = setInterval(() => {
-        n++;
-        if (n > 6) {
-          stopLocateWait();
-          if (st) st.textContent = '  → 未收到结果（请用菜单 定位契约…）';
-          return;
-        }
-        send({ type: 'request' });
-      }, 700);
-    };
-
-    document.addEventListener('click', e => {
-      const btn = e.target.closest('[data-approve]');
-      if (btn) { e.stopPropagation(); send({ type: 'approve', lockId: btn.getAttribute('data-approve') }); }
-    });
-
-    window.addEventListener('message', ev => {
-      const d = ev.data;
-      if (!d || d.__cc !== 1) return;
-      if (d.type === 'located') {
-        const st = document.getElementById('status');
-        stopLocateWait();
-        if (st) st.textContent = '  → ' + (d.payload && d.payload.msg ? d.payload.msg : '完成');
-      }
-    });
-
-    const btnCheck = $('btnCheck');
-    if (btnCheck) {
-      btnCheck.addEventListener('click', () => {
-        checkRows.innerHTML = '<tr><td colspan="5" class="empty">检查中…</td></tr>';
-        send({ type: 'check' });
-      });
-    }
-    const btnHistory = $('btnHistory');
-    if (btnHistory) btnHistory.addEventListener('click', () => send({ type: 'history' }));
-
-    const modeTag = document.getElementById('modeTag');
-    if (modeTag) modeTag.textContent = directBridge ? '直连模式' : '消息模式';
-
-
-    // 左缘拖拽：直连模式下调用 parent.__cc.resizeDockPanel 实时改窗口宽度
-    (function setupGrip() {
-      const grip = document.getElementById('grip');
-      if (!grip) return;
-      let dragging = false, startX = 0, startW = 0, lastSent = 0;
-
-      const canResize = () => directBridge && typeof directBridge.resizeDockPanel === 'function';
-
-      grip.addEventListener('pointerdown', e => {
-        if (!canResize()) return;
-        dragging = true;
-        startX = e.screenX;
-        startW = window.innerWidth || 380;
-        grip.classList.add('dragging');
-        try { grip.setPointerCapture(e.pointerId); } catch (err) {}
-      });
-
-      window.addEventListener('pointermove', e => {
-        if (!dragging) return;
-        const next = Math.max(300, Math.min(900, Math.round(startW + (startX - e.screenX))));
-        const now = Date.now();
-        if (now - lastSent < 60) return;
-        lastSent = now;
-        directBridge.resizeDockPanel(next).catch(() => {});
-      });
-
-      window.addEventListener('pointerup', () => {
-        if (!dragging) return;
-        dragging = false;
-        grip.classList.remove('dragging');
-      });
-
-      grip.addEventListener('dblclick', () => {
-        if (!canResize()) return;
-        directBridge.resizeDockPanel(380).catch(() => {});
-      });
-    })();
-
-    // 直连模式：直接向扩展要数据（不依赖消息通道），并定时刷新
-    async function pullDirect() {
-      if (!directBridge || typeof directBridge.getPanelPayload !== 'function') return false;
+    async function refresh() {
       try {
-        const payload = await directBridge.getPanelPayload();
-        if (payload) renderLocks(payload);
-        return true;
+        state = await call('getPanelState');
+        renderState();
       }
       catch (e) {
-        const st = document.getElementById('status');
-        if (st) st.textContent = '  → 直连取数失败：' + (e && e.message ? e.message : e);
-        return false;
+        connTag.textContent = '未连接';
+        connTag.className = 'tag';
+        footer.textContent = '直连失败：' + (e && e.message ? e.message : e);
       }
     }
 
-    function hello() { send({ type: 'hello' }); }
+    // ---------- 编辑弹窗 ----------
+    let modalOk = null;
+    function openModal(title, bodyHtml, onOk) {
+      $('modalTitle').textContent = title;
+      $('modalBody').innerHTML = bodyHtml;
+      modalOk = onOk;
+      $('mask').classList.add('show');
+    }
+    function closeModal() { $('mask').classList.remove('show'); modalOk = null; }
+    $('modalCancel').addEventListener('click', closeModal);
+    $('modalOk').addEventListener('click', async () => {
+      const fn = modalOk;
+      closeModal();
+      if (fn) { try { await fn(); } catch (e) { setStatus('失败：' + (e && e.message ? e.message : e)); } }
+    });
 
-    (async () => {
-      const ok = await pullDirect();
-      if (!ok) {
-        hello();
-        setTimeout(hello, 200);
+    // ---------- 事件 ----------
+    $('btnRefresh').addEventListener('click', () => { refresh(); });
+    $('btnAdd').addEventListener('click', async () => {
+      const opts = {
+        type: $('newType').value,
+        strength: $('newStrength').value,
+        reason: $('newReason').value,
+      };
+      try {
+        const r = await call('lockSelected', opts);
+        setStatus(r.msg);
+        $('newReason').value = '';
+        await refresh();
       }
-      setInterval(() => { void pullDirect(); }, 5000);
-    })();
-    setTimeout(() => {
-      if (!gotData) {
-        connTag.textContent = '未连接';
-        lockRows.innerHTML = '<tr><td colspan="6" class="empty">没有收到扩展回传的数据。<br/>请确认扩展已启用，并重新打开本面板。</td></tr>';
-        footer.textContent = '如持续无数据：关闭面板 → 菜单重新打开';
+      catch (e) { setStatus('锁定失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    document.addEventListener('click', async e => {
+      const editId = e.target.getAttribute && e.target.getAttribute('data-edit');
+      const delId = e.target.getAttribute && e.target.getAttribute('data-del');
+      if (editId) {
+        const lock = (state.locks || []).find(l => l.id === editId);
+        if (!lock) return;
+        openModal('编辑 ' + editId,
+          '<div class="field"><label>强度</label><select id="mStrength">'
+          + ['hard','soft','advisory'].map(s => '<option value="' + s + '"' + (s === lock.strength ? ' selected' : '') + '>' + s + '</option>').join('')
+          + '</select></div>'
+          + '<div class="field"><label>理由</label><textarea id="mReason">' + esc(lock.note || '') + '</textarea></div>',
+          async () => {
+            const r = await call('updateLock', editId, { strength: $('mStrength').value, reason: $('mReason').value });
+            setStatus(r.msg);
+            await refresh();
+          });
       }
-    }, 2500);
+      if (delId) {
+        openModal('删除 ' + delId, '<div class="small">删除后该契约不再参与检查，历史记录会保留一条 deleted。</div>', async () => {
+          const r = await call('deleteLock', delId);
+          setStatus(r.msg);
+          await refresh();
+        });
+      }
+    });
+
+    $('btnCheck').addEventListener('click', async () => {
+      $('checkRows').innerHTML = '<tr><td colspan="5" class="empty">检查中…</td></tr>';
+      try {
+        const r = await call('runCheck');
+        $('checkAt').textContent = '检查于 ' + (r.at || '');
+        if (!r.ok) { $('checkRows').innerHTML = '<tr><td colspan="5" class="empty">' + esc(r.msg || '无法检查') + '</td></tr>'; return; }
+        $('checkSummary').textContent = 'PASS ' + (r.summary.PASS||0) + ' / WARN ' + (r.summary.WARN||0) + ' / FAIL ' + (r.summary.FAIL||0)
+          + ' / 未解析 ' + (r.summary.UNRESOLVED||0) + ' / SKIP ' + (r.summary.SKIP||0);
+        $('checkRows').innerHTML = r.rows.map(row =>
+          '<tr><td>' + statusBadge(row.status) + '</td><td><code>' + esc(row.lockId) + '</code></td><td>' + esc(row.target || '')
+          + '</td><td class="small">' + esc(row.detail || '') + '</td>'
+          + '<td><button class="act" data-locate="' + esc(row.lockId) + '">定位</button></td></tr>').join('')
+          || '<tr><td colspan="5" class="empty">没有结果</td></tr>';
+        document.querySelector('nav button[data-tab=review]').click();
+      }
+      catch (e) { setStatus('检查失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    document.addEventListener('click', async e => {
+      const id = e.target.getAttribute && e.target.getAttribute('data-locate');
+      if (!id) return;
+      try {
+        const r = await call('locateLock', id);
+        setStatus(r.msg);
+      }
+      catch (err) { setStatus('定位失败：' + (err && err.message ? err.message : err)); }
+    });
+
+    $('btnPickDir').addEventListener('click', async () => {
+      try { await call('setProjectFolder'); await refresh(); }
+      catch (e) { setStatus('选择目录失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    document.querySelectorAll('input[name=mode]').forEach(r => {
+      r.addEventListener('change', async () => {
+        try {
+          const res = await call('setWorkMode', r.value);
+          setStatus(res.msg);
+          await refresh();
+        }
+        catch (e) { setStatus('切换模式失败：' + (e && e.message ? e.message : e)); }
+      });
+    });
+
+    $('btnExport').addEventListener('click', async () => {
+      try { await call('exportContracts'); setStatus('导出完成'); }
+      catch (e) { setStatus('导出失败：' + (e && e.message ? e.message : e)); }
+    });
+    $('btnImport').addEventListener('click', async () => {
+      try { await call('importContracts'); await refresh(); }
+      catch (e) { setStatus('导入失败：' + (e && e.message ? e.message : e)); }
+    });
+    $('btnDiag').addEventListener('click', async () => {
+      try { await call('diagnose'); }
+      catch (e) { setStatus('诊断失败：' + (e && e.message ? e.message : e)); }
+    });
 
     document.querySelectorAll('nav button').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -336,9 +341,33 @@
         document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
         btn.classList.add('active');
         document.getElementById(btn.dataset.tab).classList.add('active');
-        if (btn.dataset.tab === 'approve') send({ type: 'history' });
       });
     });
+
+    // 左缘拖拽
+    (function setupGrip() {
+      const grip = $('grip');
+      let dragging = false, startX = 0, startW = 0, last = 0;
+      grip.addEventListener('pointerdown', e => {
+        if (!cc || typeof cc.resizeDockPanel !== 'function') return;
+        dragging = true; startX = e.screenX; startW = window.innerWidth || 380;
+        grip.classList.add('dragging');
+        try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      window.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        const next = Math.max(300, Math.min(900, Math.round(startW + (startX - e.screenX))));
+        const now = Date.now();
+        if (now - last < 60) return;
+        last = now;
+        cc.resizeDockPanel(next).catch(() => {});
+      });
+      window.addEventListener('pointerup', () => { dragging = false; grip.classList.remove('dragging'); });
+      grip.addEventListener('dblclick', () => { if (cc) cc.resizeDockPanel(380).catch(() => {}); });
+    })();
+
+    refresh();
+    setInterval(refresh, 5000);
   </script>
 </body>
 </html>
