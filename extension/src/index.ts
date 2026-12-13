@@ -134,9 +134,18 @@ export function about(): void {
 
 export async function openDockPanel(): Promise<void> {
 	try {
+		// 注意：getViewportSize() 是同步返回对象（不是 Promise），不能 .catch
 		let vw = 1600;
-		try { const vp: any = await eda.sys_Window.getViewportSize(); vw = vp?.width ?? vp?.w ?? vw; } catch { /* 默认值 */ }
-		const w = 380, h = Math.max(600, Math.round((await eda.sys_Window.getViewportSize().catch(() => ({ height: 900 })) as any)?.height ?? 900) - 100);
+		let vh = 900;
+		try {
+			const vp: any = eda.sys_Window.getViewportSize();
+			vw = vp?.width ?? vp?.w ?? vw;
+			vh = vp?.height ?? vp?.h ?? vh;
+		}
+		catch { /* 用默认值 */ }
+
+		const w = 380;
+		const h = Math.max(600, Math.round(vh) - 110);
 		const x = Math.max(0, vw - w - 8);
 		const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, w, h, 'cc-dock', {
 			title: '契约 · 停靠',
