@@ -1133,9 +1133,28 @@ async function handlePanelMessage(ev: any): Promise<void> {
 			return;
 		}
 		if (d.type === 'locate') {
-			const r = await locateLock(String(d.lockId));
+			// 面板本身是一个 Dialog 窗口：会挡住画布，也可能阻止文档激活。
+			// 因此先收起面板，再定位，最后用 toast 反馈（用户可从菜单重新打开）。
+			try { await eda.sys_IFrame.hideIFrame(PANEL_ID); } catch { /* 非扩展环境 */ }
+			await new Promise(r => setTimeout(r, 300));
+
+			let r: { ok: boolean, msg: string };
+			try {
+				r = await locateLock(String(d.lockId));
+			}
+			catch (e: any) {
+				r = { ok: false, msg: `定位失败：${e?.message ?? e}` };
+			}
+
+			void eda.sys_Storage.setExtensionUserConfig(
+				'cc:panel:last', JSON.stringify({ type: 'locate', lockId: d.lockId, ok: r.ok, msg: r.msg, at: Date.now() }),
+			).catch(() => undefined);
+
 			reply('located', r);
-			eda.sys_ToastMessage.showMessage(r.msg, r.ok ? 'success' : 'warn');
+			eda.sys_ToastMessage.showMessage(
+				r.ok ? `${r.msg}（面板已收起，可从菜单重新打开）` : r.msg,
+				r.ok ? 'success' : 'warn',
+			);
 			return;
 		}
 		if (d.type === 'approve') {
@@ -1153,7 +1172,12 @@ async function handlePanelMessage(ev: any): Promise<void> {
 		}
 	}
 	catch (e: any) {
-		reply('error', { msg: String(e?.message ?? e) });
+		const msg = String(e?.message ?? e);
+		void eda.sys_Storage.setExtensionUserConfig(
+			'cc:panel:last', JSON.stringify({ type: d?.type, ok: false, msg, at: Date.now() }),
+		).catch(() => undefined);
+		reply('error', { msg });
+		eda.sys_ToastMessage.showMessage(`面板动作失败（${d?.type}）：${msg}`, 'error');
 	}
 }
 
