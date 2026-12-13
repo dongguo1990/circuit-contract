@@ -8,7 +8,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from . import anchors as A
@@ -229,11 +229,55 @@ def _eval_board(lock: Lock, snapshot: A.Snapshot, res: A.Resolution) -> EvalResu
     return EvalResult(lock.id, lock.type, lock.strength, SKIP, f"{lock.type} 的求值尚未实现", "PCB")
 
 
+def _subject_members(lock: Lock) -> list[dict[str, Any]]:
+    subj = lock.subject or {}
+    members = subj.get("members") or []
+    return members if isinstance(members, list) else []
+
+
+def _member_lock(lock: Lock, member: dict[str, Any]) -> Lock:
+    """把 subject 的一个成员展开成临时 Lock，复用单对象求值。"""
+    from .model import Anchor, StableIds
+
+    anchor_raw = member.get("anchor") or {}
+    stable_raw = anchor_raw.get("stable") or {}
+    return replace(
+        lock,
+        anchor=Anchor(
+            human_ref=anchor_raw.get("humanRef") or member.get("ref"),
+            stable=StableIds(
+                unique_id=stable_raw.get("uniqueId"),
+                primitive_id=stable_raw.get("primitiveId"),
+            ),
+            fingerprint=anchor_raw.get("fingerprint") or {},
+        ),
+        expect=member.get("expect") or lock.expect,
+    )
+
+
+def evaluate_members(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
+    """多对象契约：逐个成员判定，整体取最差状态。"""
+    members = _subject_members(lock)
+    if len(members) <= 1:
+        return evaluate(lock, snapshot)
+
+    rows = [evaluate(_member_lock(lock, m), snapshot) for m in members]
+
+    worst = PASS
+    for row in rows:
+        if SEVERITY_RANK[row.status] > SEVERITY_RANK[worst]:
+            worst = row.status
+
+    target = "+".join(str(m.get("ref") or "") for m in members)
+    detail = "；".join(f"{m.get('ref')}: {r.detail}" for m, r in zip(members, rows))
+    return EvalResult(lock.id, lock.type, lock.strength, worst, detail, target=target)
+
+
 def judge(contract: Any, snapshot: A.Snapshot) -> Report:
     results: list[EvalResult] = []
     for lock in contract.locks:
         if getattr(lock, "enabled", True) is False:
             continue
-        results.append(evaluate(lock, snapshot))
+        results.append(evaluate_members(lock, snapshot))
     project = contract.project.get("name") or contract.project.get("uuid") or ""
     return Report(project=str(project), results=results)

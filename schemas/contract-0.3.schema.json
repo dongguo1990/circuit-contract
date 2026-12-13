@@ -310,6 +310,47 @@
         },
         "provenance": {
           "$ref": "#/$defs/provenance"
+        },
+        "subject": {
+          "type": "object",
+          "description": "契约主体：一次操作/选中的所有对象；单对象时 members 长度为 1",
+          "properties": {
+            "kind": {
+              "enum": [
+                "part",
+                "set",
+                "net",
+                "board"
+              ]
+            },
+            "members": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "anchor": {
+                    "type": "object"
+                  },
+                  "expect": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "ref"
+                ],
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "members"
+          ],
+          "additionalProperties": true
         }
       }
     },

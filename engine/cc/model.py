@@ -20,7 +20,7 @@ SCHEMA_ID = "circuit-contract/contract@0.3"
 TOP_KEYS = {"schema", "version", "project", "baseline", "locks", "waivers", "meta", "updatedAt"}
 LOCK_KEYS = {
     "id", "type", "title", "strength", "scope", "enabled",
-    "anchor", "expect", "provenance",
+    "anchor", "expect", "provenance", "subject",
 }
 ANCHOR_KEYS = {"humanRef", "stable", "fingerprint"}
 STABLE_KEYS = {"uniqueId", "primitiveId"}
@@ -65,6 +65,8 @@ class Lock:
     title: str | None = None
     scope: str | None = None
     enabled: bool = True
+    # 契约主体：多对象时 members 长度 > 1；单对象时可为空（退回 anchor）
+    subject: dict[str, Any] | None = None
 
     @property
     def type_def(self) -> registry.ContractType:
@@ -253,6 +255,7 @@ def load(path: str | Path) -> tuple[Contract | None, list[Issue]]:
             title=raw.get("title"),
             scope=raw.get("scope"),
             enabled=raw.get("enabled", True),
+            subject=raw.get("subject"),
         ))
     return Contract(
         project=data["project"],

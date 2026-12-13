@@ -39,6 +39,18 @@ interface Lock {
 	}
 	expect: Record<string, any>
 	provenance: { how: string; by?: string; at?: string; note?: string }
+	/** 契约主体：一次操作/选中涉及的多个对象（单对象时 members 长度为 1）。 */
+	subject?: { kind: 'part' | 'set' | 'net' | 'board'; members: SubjectMember[] }
+}
+
+interface SubjectMember {
+	ref: string
+	anchor: {
+		humanRef?: string
+		stable?: { uniqueId?: string; primitiveId?: string }
+		fingerprint: Fingerprint
+	}
+	expect: Record<string, any>
 }
 
 interface HistoryEvent {
@@ -736,6 +748,41 @@ export async function lockSelectionWithType(): Promise<void> {
 		eda.sys_ToastMessage.showMessage(`锁定失败：${err?.message ?? err}`, 'error');
 	}
 }
+function subjectMembers(lock: Lock): SubjectMember[] {
+	const subj = (lock as any).subject;
+	if (subj && Array.isArray(subj.members) && subj.members.length) return subj.members as SubjectMember[];
+	return [{ ref: lock.anchor.humanRef ?? '', anchor: lock.anchor, expect: lock.expect }];
+}
+
+/** 契约主体指纹：成员位号排序后拼接，用于"同一批对象 + 同一类型"的判定。 */
+function subjectKey(lock: Lock): string {
+	return subjectMembers(lock).map(m => m.ref).sort().join(',');
+}
+
+function memberOf(p: PartRec, type: string, reason: string): SubjectMember {
+	const fp: Fingerprint = { kind: 'part', device: p.device };
+	if (p.footprint) (fp as any).footprint = p.footprint;
+
+	return {
+		ref: p.designator,
+		anchor: {
+			humanRef: p.designator,
+			...(p.uniqueId ? { stable: { uniqueId: p.uniqueId, primitiveId: p.primitiveId } } : {}),
+			fingerprint: fp,
+		},
+		expect:
+			type === 'identity'
+				? {
+					device: p.device,
+					...(p.footprint ? { footprint: p.footprint } : {}),
+					...(p.supplierId ? { supplierId: p.supplierId } : {}),
+				}
+				: type === 'presence'
+					? { must: true }
+					: { text: reason || '（未填写理由）' },
+	};
+}
+
 async function commitLocks(
 	parts: PartRec[],
 	type: string,
@@ -745,79 +792,57 @@ async function commitLocks(
 ): Promise<void> {
 	const doc = await loadDocAsync(projectUuid, projectName);
 	const stamp = Date.now().toString(36);
-	for (let i = 0; i < parts.length; i++) {
-		const p = parts[i];
-		const id = `L-${stamp}-${i + 1}`;
-		const fp: Fingerprint = { kind: 'part', device: p.device };
-		if (p.footprint) (fp as any).footprint = p.footprint;
 
-		const lock: Lock = {
-			id,
-			type,
-			title: `${p.designator} ${type}`,
-			strength: type === 'note' ? 'advisory' : 'hard',
-			anchor: {
-				humanRef: p.designator,
-				...(p.uniqueId ? { stable: { uniqueId: p.uniqueId, primitiveId: p.primitiveId } } : {}),
-				fingerprint: fp,
-			},
-			expect:
-				type === 'identity'
-					? {
-						device: p.device,
-						...(p.footprint ? { footprint: p.footprint } : {}),
-						...(p.supplierId ? { supplierId: p.supplierId } : {}),
-					}
-					: type === 'presence'
-						? { must: true }
-						: { text: reason || '（未填写理由）' },
-			provenance: { how: 'selection', by: 'user', at: nowIso(), note: reason || '' },
+	const members = parts.map(p => memberOf(p, type, reason));
+	const kind: 'part' | 'set' = members.length > 1 ? 'set' : 'part';
+	const refsKey = members.map(m => m.ref).sort().join(',');
+
+	const lock: Lock = {
+		id: `L-${stamp}-1`,
+		type,
+		title: `${members.map(m => m.ref).join('+')} ${type}`,
+		strength: type === 'note' ? 'advisory' : 'hard',
+		anchor: members[0].anchor,
+		expect: members[0].expect,
+		provenance: { how: 'selection', by: 'user', at: nowIso(), note: reason || '' },
+		subject: { kind, members },
+	};
+
+	// 同一批对象 + 同一类型 → 原地更新（保留 id 与理由）；不同组合 → 新契约
+	const same = doc.locks.filter(l => l.type === type && subjectKey(l) === refsKey);
+	if (same.length) {
+		const target = same.find(l => l.provenance.how !== 'annotation') ?? same[0];
+		const wasNote = target.provenance.how === 'annotation';
+		const stampNow = nowIso();
+
+		target.strength = lock.strength;
+		target.anchor = lock.anchor;
+		target.expect = lock.expect;
+		(target as any).subject = { kind, members };
+		target.provenance = {
+			...target.provenance,
+			at: stampNow,
+			note: target.provenance.note || lock.provenance.note || '',
 		};
 
-		// 同一 位号+类型 的处理：
-		//  - 已有「注记挖掘」来的契约 → 就地升级（保留原文与出处），不另起一条、更不删除
-		//  - 否则替换同源旧契约，避免"越锁越多"
-		const same = doc.locks.filter(l => l.anchor.humanRef === p.designator && l.type === type);
-		const fromNote = same.find(l => l.provenance.how === 'annotation');
-		if (fromNote) {
-			const stampNow = nowIso();
-			fromNote.strength = lock.strength;
-			fromNote.expect = lock.expect;
-			fromNote.anchor = lock.anchor;
-			fromNote.provenance = {
-				...fromNote.provenance,
-				at: stampNow,
-				note: `${fromNote.provenance.note ?? ''} | promoted@${stampNow}`.trim(),
-			};
-			appendHistory(doc, { action: 'promoted', lockId: fromNote.id, by: 'human', note: '人工锁定提升强度' });
-			continue;
-		}
-		// 已有同源人工契约：就地更新（保留 id 与理由，避免"重锁一次理由就没了"）
-		const manual = same.find(l => l.provenance.how !== 'annotation');
-		if (manual) {
-			const stampNow = nowIso();
-			manual.strength = lock.strength;
-			manual.anchor = lock.anchor;
-			manual.expect = lock.expect;
-			manual.provenance = {
-				...manual.provenance,
-				at: stampNow,
-				note: manual.provenance.note || lock.provenance.note || '',
-			};
-			appendHistory(doc, { action: 'updated', lockId: manual.id, by: 'human', note: `${p.designator} ${type} 重新锁定` });
-			continue;
-		}
-
-		doc.locks = doc.locks.filter(l => !(l.anchor.humanRef === p.designator && l.type === type));
+		appendHistory(doc, {
+			action: wasNote ? 'promoted' : 'updated',
+			lockId: target.id,
+			by: 'human',
+			note: `${refsKey} ${type}`,
+		});
+	}
+	else {
 		doc.locks.push(lock);
-		appendHistory(doc, { action: 'created', lockId: lock.id, by: 'human', note: `${p.designator} ${type}` });
+		appendHistory(doc, { action: 'created', lockId: lock.id, by: 'human', note: `${refsKey} ${type}` });
 	}
 
 	try {
 		const ok = await saveDoc(doc);
+		const label = members.length > 1 ? `${members.length} 个对象（${members.map(m => m.ref).join('+')}）` : members[0].ref;
 		eda.sys_ToastMessage.showMessage(
 			ok
-				? `已创建 ${parts.length} 条契约（${type} ${parts.map(p => p.designator).join('/')}），当前共 ${doc.locks.length} 条。用「契约列表」查看，「检查契约」验证`
+				? `已锁定 ${label} 的 ${type} 契约，当前共 ${doc.locks.length} 条`
 				: '契约保存失败：扩展存储返回 false',
 			ok ? 'success' : 'error',
 		);
@@ -827,7 +852,6 @@ async function commitLocks(
 	}
 }
 
-// ---------------------------------------------------------------------------
 // 2. 契约列表 / 编辑
 // ---------------------------------------------------------------------------
 /** 契约详情（只读）：把每条契约的类型、强度、目标、理由、时间列清楚 */
@@ -1029,81 +1053,69 @@ interface EvalRow {
 
 async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Record<string, string[]> }): Promise<EvalRow[]> {
 	const rows: EvalRow[] = [];
+
 	for (const lock of doc.locks) {
 		if ((lock as any).enabled === false) continue;
-		const kind = (lock.anchor.fingerprint as any).kind;
-		const target = lock.anchor.humanRef ?? '';
-		const base = { lockId: lock.id, type: lock.type, target, strength: lock.strength };
 
-		if (kind === 'part') {
-			const r = resolvePart(lock, snapshot.parts);
-			if (!r.target) {
-				rows.push({ ...base, status: 'UNRESOLVED', detail: `锚点未解析（${r.status}）` });
-				continue;
-			}
-			if (r.drift) {
-				const advisory = lock.strength === 'advisory';
-				rows.push({ ...base, status: advisory ? 'WARN' : 'FAIL', detail: `指纹漂移：${r.detail ?? '型号/封装已变'}` });
-				continue;
-			}
-			rows.push({ ...base, status: 'PASS', detail: '型号/封装一致' });
-		}
-		else if (kind === 'net') {
+		const members = subjectMembers(lock);
+		const target = members.map(m => m.ref).filter(Boolean).join('+');
+		const base = { lockId: lock.id, type: lock.type, target, strength: lock.strength };
+		const kindOf = (members[0]?.anchor?.fingerprint as any)?.kind;
+
+		if (kindOf === 'net') {
 			const r = resolveNet(lock, snapshot.nets);
 			if (!r.target) {
 				rows.push({ ...base, status: 'UNRESOLVED', detail: `锚点未解析（${r.status}）` });
 				continue;
 			}
 			if (r.drift) {
-				const advisory = lock.strength === 'advisory';
-				rows.push({ ...base, status: advisory ? 'WARN' : 'FAIL', detail: '端点集合已变' });
+				rows.push({
+					...base,
+					status: lock.strength === 'advisory' ? 'WARN' : 'FAIL',
+					detail: '端点集合已变',
+				});
 				continue;
 			}
 			rows.push({ ...base, status: 'PASS', detail: '端点集合一致' });
+			continue;
 		}
-		else {
+
+		if (kindOf === 'board') {
 			rows.push({ ...base, status: 'SKIP', detail: 'board 类判定待接引擎' });
+			continue;
 		}
+
+		// part / set：逐个成员判定，取最差状态
+		let hasUnresolved = false;
+		let hasFail = false;
+		let hasWarn = false;
+		const details: string[] = [];
+		for (const m of members) {
+			const pseudo: any = { ...lock, anchor: m.anchor, expect: m.expect };
+			const r = resolvePart(pseudo, snapshot.parts);
+			if (!r.target) {
+				hasUnresolved = true;
+				details.push(`${m.ref}: 未解析（${r.status}）`);
+				continue;
+			}
+			if (r.drift) {
+				if (lock.strength === 'advisory') hasWarn = true;
+				else hasFail = true;
+				details.push(`${m.ref}: 漂移（${r.detail ?? '型号/封装已变'}）`);
+				continue;
+			}
+			details.push(`${m.ref}: 一致`);
+		}
+		const worst: EvalStatus = hasUnresolved ? 'UNRESOLVED' : hasFail ? 'FAIL' : hasWarn ? 'WARN' : 'PASS';
+
+		rows.push({
+			...base,
+			status: worst,
+			detail: details.length > 1 ? details.join('；') : (details[0] ?? ''),
+		});
 	}
+
 	return rows;
-}
-
-/** 菜单入口：从契约列表里选一条并定位（不依赖面板消息通道）。 */
-export async function locateContract(): Promise<void> {
-	try {
-		const info = await projectInfo();
-		const doc = await loadDocAsync(info.uuid, info.name);
-		if (!doc.locks.length) {
-			eda.sys_ToastMessage.showMessage('当前工程还没有契约', 'warn');
-			return;
-		}
-
-		eda.sys_Dialog.showSelectDialog(
-			doc.locks.map(l => ({
-				value: l.id,
-				displayContent: `${l.id}  [${l.strength}] ${l.type} ${l.anchor.humanRef ?? ''}`,
-			})),
-			`共 ${doc.locks.length} 条契约`,
-			'选择一条，定位到画布上的对象',
-			'定位契约',
-			doc.locks[0].id,
-			false,
-			(id: any) => {
-				setTimeout(async () => {
-					try {
-						const r = await locateLock(String(id));
-						eda.sys_ToastMessage.showMessage(r.msg, r.ok ? 'success' : 'warn');
-					}
-					catch (e: any) {
-						eda.sys_ToastMessage.showMessage(`定位失败：${e?.message ?? e}`, 'error');
-					}
-				}, 120);
-			},
-		);
-	}
-	catch (err: any) {
-		eda.sys_ToastMessage.showMessage(`打开定位菜单失败：${err?.message ?? err}`, 'error');
-	}
 }
 
 export async function checkContract(): Promise<void> {
@@ -1158,96 +1170,112 @@ async function locateLock(lockId: string): Promise<{ ok: boolean, msg: string }>
 	const doc = await loadDocAsync(info.uuid, info.name);
 	const lock = doc.locks.find(l => l.id === lockId);
 	if (!lock) return { ok: false, msg: `契约 ${lockId} 不存在` };
-	const des = lock.anchor.humanRef;
-	if (!des) return { ok: false, msg: '该契约没有位号锚点（整板类），无法定位到具体对象' };
 
-	// 快速路径：当前就在原理图页，直接选中 + 缩放（避免 openDocument 在消息回调里卡住）
+	const refs = subjectMembers(lock).map(m => m.ref).filter(Boolean) as string[];
+	if (!refs.length) return { ok: false, msg: '该契约没有位号锚点（整板类），无法定位到具体对象' };
+	const label = refs.join('+');
+
+	const idsOf = (comps: any[], getRef: (c: any) => string | undefined): string[] =>
+		(comps || [])
+			.filter((c: any) => refs.includes(getRef(c) || ''))
+			.map((c: any) => c.primitiveId)
+			.filter(Boolean);
+
+	// 1) 当前激活页直接选中（最快）
 	try {
-		const cur = await eda.dmt_Schematic.getCurrentSchematicPageInfo();
-		if (cur) {
-			const comps = await eda.sch_PrimitiveComponent.getAll();
-			const hit = (comps || []).find((c: any) => c.designator === des);
-			if (hit?.primitiveId) {
-				await eda.sch_SelectControl.doSelectPrimitives([hit.primitiveId]);
-				try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
-				return { ok: true, msg: `已在原理图定位 ${des}` };
-			}
+		const comps = await eda.sch_PrimitiveComponent.getAll();
+		const ids = idsOf(comps, (c: any) => c.designator);
+		if (ids.length) {
+			await eda.sch_SelectControl.doSelectPrimitives(ids);
+			try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
+			return { ok: true, msg: `已在原理图定位 ${label}` };
 		}
 	}
-	catch { /* 走完整流程 */ }
+	catch { /* 当前不在原理图页 */ }
 
+	// 2) 打开原理图第一页再选中
 	try {
 		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
 		if (pages.length) {
 			const tab = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
 			await eda.dmt_EditorControl.activateDocument(tab);
-			await eda.dmt_EditorControl.waitForDocumentReady(tab, 15000);
+			await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
 			const comps = await eda.sch_PrimitiveComponent.getAll();
-			const hit = (comps || []).find((c: any) => c.designator === des);
-			if (hit?.primitiveId) {
-				await eda.sch_SelectControl.doSelectPrimitives([hit.primitiveId]);
+			const ids = idsOf(comps, (c: any) => c.designator);
+			if (ids.length) {
+				await eda.sch_SelectControl.doSelectPrimitives(ids);
 				try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
-				return { ok: true, msg: `已在原理图定位 ${des}` };
+				return { ok: true, msg: `已在原理图定位 ${label}` };
 			}
 		}
 	}
 	catch { /* 转到 PCB */ }
 
+	// 3) PCB 兜底
 	try {
 		const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
 		if (!pcbs.length) return { ok: false, msg: '工程里没有 PCB，且原理图里找不到该对象' };
 		const tab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
 		await eda.dmt_EditorControl.activateDocument(tab);
-		await eda.dmt_EditorControl.waitForDocumentReady(tab, 15000);
+		await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
 		const comps = await eda.pcb_PrimitiveComponent.getAll();
-		const hit = (comps || []).find((c: any) => (c.designator || c.attributes?.Designator) === des);
-		if (hit?.primitiveId) {
-			await eda.pcb_SelectControl.doSelectPrimitives([hit.primitiveId]);
+		const ids = idsOf(comps, (c: any) => c.designator || c.attributes?.Designator);
+		if (ids.length) {
+			await eda.pcb_SelectControl.doSelectPrimitives(ids);
 			try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
-			return { ok: true, msg: `已在 PCB 定位 ${des}` };
+			return { ok: true, msg: `已在 PCB 定位 ${label}` };
 		}
 	}
 	catch (e: any) {
 		return { ok: false, msg: `定位失败：${e?.message ?? e}` };
 	}
 
-	return { ok: false, msg: `画布上没找到 ${des}` };
+	return { ok: false, msg: `画布上没找到 ${label}` };
 }
 
-/** 用当前状态批准单条契约的基线（人会签动作）。 */
+/** 用当前状态批准契约基线（人会签动作；多成员逐个更新）。 */
 async function approveLock(lockId: string): Promise<{ ok: boolean, msg: string }> {
 	const info = await projectInfo();
 	const doc = await loadDocAsync(info.uuid, info.name);
 	const lock = doc.locks.find(l => l.id === lockId);
 	if (!lock) return { ok: false, msg: `契约 ${lockId} 不存在` };
-	const des = lock.anchor.humanRef;
-	if (!des) return { ok: false, msg: '整板类契约不支持逐条批准' };
+
+	const members = subjectMembers(lock);
+	if (!members.length || !members[0].ref) return { ok: false, msg: '整板类契约不支持逐条批准' };
 
 	const parts = await withSchematicPage(async () => (await readParts()).parts);
-	const part = parts.find(p => p.designator === des);
-	if (!part) return { ok: false, msg: `找不到 ${des}` };
-
 	const now = nowIso();
-	lock.anchor.fingerprint = {
-		kind: 'part',
-		device: part.device,
-		...(part.footprint ? { footprint: part.footprint } : {}),
-	} as any;
-	if (part.uniqueId) lock.anchor.stable = { uniqueId: part.uniqueId, primitiveId: part.primitiveId };
-	lock.expect = {
-		...lock.expect,
-		device: part.device,
-		...(part.footprint ? { footprint: part.footprint } : {}),
-		...(part.supplierId ? { supplierId: part.supplierId } : {}),
-	};
+	const missing: string[] = [];
+
+	for (const m of members) {
+		const part = parts.find(p => p.designator === m.ref);
+		if (!part) { missing.push(m.ref); continue; }
+
+		m.anchor.fingerprint = {
+			kind: 'part',
+			device: part.device,
+			...(part.footprint ? { footprint: part.footprint } : {}),
+		} as any;
+		if (part.uniqueId) m.anchor.stable = { uniqueId: part.uniqueId, primitiveId: part.primitiveId };
+		m.expect = {
+			...m.expect,
+			device: part.device,
+			...(part.footprint ? { footprint: part.footprint } : {}),
+			...(part.supplierId ? { supplierId: part.supplierId } : {}),
+		};
+	}
+
+	if (missing.length) return { ok: false, msg: `找不到 ${missing.join('+')}` };
+
+	lock.anchor = members[0].anchor;
+	lock.expect = members[0].expect;
 	lock.provenance = { ...lock.provenance, at: now, note: `${lock.provenance.note ?? ''} | approved@${now}`.trim() };
-	appendHistory(doc, { action: 'approved', lockId, by: 'human', note: `基线更新为 ${part.device}` });
+	appendHistory(doc, { action: 'approved', lockId, by: 'human', note: `基线更新为 ${members.map(m => m.ref).join('+')}` });
 
 	const ok = await saveDoc(doc);
-	return { ok, msg: ok ? `已批准 ${lockId}` : '保存失败' };
+	return { ok, msg: ok ? `已批准 ${lockId}（${members.map(m => m.ref).join('+')}）` : '保存失败' };
 }
 
-/** 面板消息统一分发（iframe → 扩展）。 */
 async function handlePanelMessage(ev: any): Promise<void> {
 	const d = ev?.data;
 	if (!d || d.__cc !== 1) return;
