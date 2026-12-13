@@ -297,9 +297,31 @@
       });
     })();
 
+    // 直连模式：直接向扩展要数据（不依赖消息通道），并定时刷新
+    async function pullDirect() {
+      if (!directBridge || typeof directBridge.getPanelPayload !== 'function') return false;
+      try {
+        const payload = await directBridge.getPanelPayload();
+        if (payload) renderLocks(payload);
+        return true;
+      }
+      catch (e) {
+        const st = document.getElementById('status');
+        if (st) st.textContent = '  → 直连取数失败：' + (e && e.message ? e.message : e);
+        return false;
+      }
+    }
+
     function hello() { send({ type: 'hello' }); }
-    hello();
-    setTimeout(hello, 200);
+
+    (async () => {
+      const ok = await pullDirect();
+      if (!ok) {
+        hello();
+        setTimeout(hello, 200);
+      }
+      setInterval(() => { void pullDirect(); }, 5000);
+    })();
     setTimeout(() => {
       if (!gotData) {
         connTag.textContent = '未连接';

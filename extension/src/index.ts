@@ -18,7 +18,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.5.4';
+const CC_VERSION = '0.5.5';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -113,6 +113,13 @@ function panelPayload(doc: ContractDoc, project: string): PanelPayload {
 	catch { lastAction = null; }
 
 	return { project, generatedAt: fmtTime(nowIso()), version: CC_VERSION, locks, counts, lastAction };
+}
+
+/** 直连模式下面板直接调用：返回当前工程的可渲染数据。 */
+export async function getPanelPayload(): Promise<PanelPayload> {
+	const info = await projectInfo();
+	const doc = await loadDocAsync(info.uuid, info.name);
+	return panelPayload(doc, info.name || info.uuid);
 }
 
 async function replyPanel(source: any): Promise<void> {
@@ -1631,6 +1638,7 @@ export async function selftest(designator?: string): Promise<any> {
 
 /** 供 CLI 自测调用：把关键函数挂到 globalThis（仅本扩展上下文可见）。 */
 (globalThis as any).__cc = {
+	getPanelPayload,
 	resizeDockPanel,
 	locateContract,
 	handlePanelMessage,
