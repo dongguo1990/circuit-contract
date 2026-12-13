@@ -1679,14 +1679,58 @@ export async function exportContracts(): Promise<void> {
 	}
 }
 
+/** 从工程目录的 .cc/contracts.json 直接导入（不弹文件对话框）。 */
+export async function importFromProjectFile(): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const dir = await projectFolder();
+		if (!dir) return { ok: false, msg: '还没有设置工作目录（设置页 → 选择目录…）' };
+
+		const file = await eda.sys_FileSystem.readFileFromFileSystem(`${dir}.cc/contracts.json`);
+		if (!file) return { ok: false, msg: `读取失败：${dir}.cc/contracts.json` };
+
+		const doc = JSON.parse(await file.text());
+		if (!isContractDoc(doc)) return { ok: false, msg: '不是有效的契约文件' };
+
+		const info = await projectInfo();
+		doc.project = { uuid: info.uuid, name: info.name };
+		doc.updatedAt = nowIso();
+		const ok = await saveDoc(doc);
+		return { ok, msg: ok ? `已从工程目录导入 ${doc.locks.length} 条契约` : '保存失败' };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `导入失败：${e?.message ?? e}` };
+	}
+}
+
 export async function importContracts(): Promise<void> {
 	try {
-		const paths = await eda.sys_FileSystem.openReadFilePathDialog(['json'], false);
+		const paths: any = await eda.sys_FileSystem.openReadFilePathDialog(['json'], false);
+
+		// 诊断：记录对话框到底返回了什么（字符串路径 / File 对象 / 其他）
+		void eda.sys_Storage.setExtensionUserConfig('cc:import:last', JSON.stringify({
+			at: Date.now(),
+			kind: Array.isArray(paths) ? 'array' : typeof paths,
+			length: Array.isArray(paths) ? paths.length : null,
+			first: Array.isArray(paths) ? (typeof paths[0] === 'string' ? paths[0] : Object.keys(paths[0] || {})) : null,
+		})).catch(() => undefined);
+
 		if (!paths || !paths.length) return;
 
-		const file = await eda.sys_FileSystem.readFileFromFileSystem(paths[0]);
+		const first: any = paths[0];
+		let file: any = null;
+
+		if (first && typeof first.text === 'function') {
+			file = first;                       // 已经是 File 对象
+		}
+		else if (typeof first === 'string') {
+			file = await eda.sys_FileSystem.readFileFromFileSystem(first);
+		}
+		else if (first && typeof first.path === 'string') {
+			file = await eda.sys_FileSystem.readFileFromFileSystem(first.path);
+		}
+
 		if (!file) {
-			eda.sys_ToastMessage.showMessage('读取文件失败', 'error');
+			eda.sys_ToastMessage.showMessage(`读取文件失败：${typeof first === 'string' ? first : JSON.stringify(first)}`, 'error');
 			return;
 		}
 
@@ -1767,6 +1811,7 @@ export async function selftest(designator?: string): Promise<any> {
 	setProjectFolder,
 	exportContracts,
 	importContracts,
+	importFromProjectFile,
 	getPanelPayload,
 	resizeDockPanel,
 	locateContract,

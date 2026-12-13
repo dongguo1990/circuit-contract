@@ -127,6 +127,7 @@
           <span>
             <button class="act" id="btnExport">导出…</button>
             <button class="act" id="btnImport">导入…</button>
+            <button class="act" id="btnImportCc">从工程 .cc 导入</button>
           </span></div>
         <div class="small">导出为 JSON，可进 git；导入会与当前契约合并（同 id 覆盖）。</div>
       </div>
@@ -330,6 +331,15 @@
       try { await call('importContracts'); await refresh(); }
       catch (e) { setStatus('导入失败：' + (e && e.message ? e.message : e)); }
     });
+    $('btnImportCc').addEventListener('click', async () => {
+      try {
+        const r = await call('importFromProjectFile');
+        setStatus(r.msg);
+        await refresh();
+      }
+      catch (e) { setStatus('导入失败：' + (e && e.message ? e.message : e)); }
+    });
+
     $('btnDiag').addEventListener('click', async () => {
       try { await call('diagnose'); }
       catch (e) { setStatus('诊断失败：' + (e && e.message ? e.message : e)); }
