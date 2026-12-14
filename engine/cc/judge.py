@@ -504,8 +504,28 @@ def _eval_geometry(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
             return _fail_or_warn(lock, f"孔径 {min(diams):.2f} < 下限 {min_d}", holes)
         if max_d is not None and diams and max(diams) > float(max_d) + 1e-6:
             return _fail_or_warn(lock, f"孔径 {max(diams):.2f} > 上限 {max_d}", holes)
+
+        # 位置：约定孔位与当前孔位逐个比较（允许 tolerance，默认 0.5mm）
+        want_holes = exp.get("holes") or []
+        got_holes = holes.get("holes") or []
+        if want_holes and got_holes:
+            tol = float(exp.get("tolerance", 0.5) or 0.5)
+            problems: list[str] = []
+            if len(want_holes) != len(got_holes):
+                problems.append(f"安装孔数量 {len(want_holes)} → {len(got_holes)}")
+            else:
+                for w, g in zip(want_holes, got_holes):
+                    dist = ((float(g.get("x", 0)) - float(w.get("x", 0))) ** 2
+                            + (float(g.get("y", 0)) - float(w.get("y", 0))) ** 2) ** 0.5
+                    if dist > tol + 1e-6:
+                        problems.append(f"孔位偏移 {dist:.2f} mm（容差 {tol}mm）")
+                    if w.get("d") is not None and g.get("d") is not None and abs(float(g["d"]) - float(w["d"])) > 1e-6:
+                        problems.append(f"孔径 {w['d']} → {g['d']}")
+            if problems:
+                return _fail_or_warn(lock, "；".join(problems), holes)
+
         return EvalResult(lock.id, lock.type, lock.strength, PASS,
-                          f"安装孔 {got_count} 个（孔径 {diams}）", "PCB")
+                          f"安装孔 {got_count} 个（孔径 {diams}，孔位一致）", "PCB")
 
     if lock.type == "trace-width":
         tw = pcb.get("traceWidth") or {}

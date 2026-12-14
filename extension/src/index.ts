@@ -1637,14 +1637,21 @@ async function readPcbGeometry(): Promise<any> {
 		.filter(pd => Array.isArray(pd.hole) && Number(pd.hole[1]) > 0)
 		.map(pd => Math.round(Number(pd.hole[1]) * MIL2MM * 100) / 100);
 
-	// 安装孔：孔径 >= 2mm 的焊盘/孔（普通插件孔通常 < 1.2mm）
-	const mounting = holes.filter(d => d >= 2.0);
+	// 安装孔：孔径 >= 2mm 的焊盘/孔（普通插件孔通常 < 1.2mm），同时记录位置
+	const mountingPads = pads
+		.filter(pd => Array.isArray(pd.hole) && Number(pd.hole[1]) * MIL2MM >= 2.0)
+		.map(pd => ({
+			x: Math.round(Number(pd.x) * MIL2MM * 100) / 100,
+			y: Math.round(Number(pd.y) * MIL2MM * 100) / 100,
+			d: Math.round(Number(pd.hole[1]) * MIL2MM * 100) / 100,
+		}));
+	const mounting = mountingPads.map(h => h.d);
 
 	return {
 		project: pcbs[0].name,
 		bbox,
 		traceWidth: widths.length ? { min: Math.min(...widths), max: Math.max(...widths) } : null,
-		mountingHoles: mounting.length ? { count: mounting.length, diameters: mounting } : { count: 0, diameters: [] },
+		mountingHoles: { count: mountingPads.length, diameters: mounting, holes: mountingPads },
 		counts: { components: comps.length, lines: lines.length, pads: pads.length, holes: holes.length },
 		readAt: fmtTime(nowIso()),
 	};
@@ -1675,7 +1682,7 @@ export async function getPcbGeometry(): Promise<any> {
 }
 
 /** 以当前 PCB 状态创建几何类契约（envelope / mounting-hole / trace-width）。 */
-export async function createGeometryContract(type: string): Promise<{ ok: boolean, msg: string }> {
+export async function createGeometryContract(type: string, reason?: string): Promise<{ ok: boolean, msg: string }> {
 	try {
 		const geo = await readPcbGeometryAndReturn();
 		if (!geo) return { ok: false, msg: '工程里没有 PCB' };
@@ -1684,7 +1691,16 @@ export async function createGeometryContract(type: string): Promise<{ ok: boolea
 		if (type === 'envelope' && geo.bbox) expect = { width: geo.bbox.width, height: geo.bbox.height, tolerance: 0.05 };
 		if (type === 'mounting-hole' && geo.mountingHoles) {
 			const ds = geo.mountingHoles.diameters || [];
-			expect = { count: geo.mountingHoles.count, ...(ds.length ? { minDiameter: Math.min(...ds), maxDiameter: Math.max(...ds) } : {}) };
+			const holes = geo.mountingHoles.holes || [];
+			if (!geo.mountingHoles.count) {
+				return { ok: false, msg: '没有识别到安装孔（要求孔径 ≥ 2mm 的焊盘/孔）；请确认板上确有安装孔' };
+			}
+			expect = {
+				count: geo.mountingHoles.count,
+				...(ds.length ? { minDiameter: Math.min(...ds), maxDiameter: Math.max(...ds) } : {}),
+				holes,
+				tolerance: 0.5,
+			};
 		}
 		if (type === 'trace-width' && geo.traceWidth) expect = { min: geo.traceWidth.min, max: geo.traceWidth.max };
 
@@ -1705,12 +1721,12 @@ export async function createGeometryContract(type: string): Promise<{ ok: boolea
 			strength: 'hard',
 			anchor: { humanRef: 'PCB', fingerprint: { kind: 'board', name: geo.project || 'PCB' } as any },
 			expect,
-			provenance: { how: 'selection', by: 'user', at: nowIso(), note: '由当前 PCB 几何创建', role: access.role } as any,
+			provenance: { how: 'selection', by: 'user', at: nowIso(), note: (reason || '').trim() || '由当前 PCB 几何创建', role: access.role } as any,
 			subject: { kind: 'board', members: [{ ref: 'PCB', anchor: { humanRef: 'PCB', fingerprint: { kind: 'board', name: geo.project || 'PCB' } as any }, expect }] },
 		};
 
 		doc.locks.push(lock);
-		appendHistory(doc, { action: 'created', lockId: id, by: access.role, note: `PCB ${type}` });
+		appendHistory(doc, { action: 'created', lockId: id, by: access.role, note: `PCB ${type}${reason ? '：' + reason : ''}` });
 		const ok = await saveDoc(doc);
 		return { ok, msg: ok ? `已创建 ${type} 契约（${JSON.stringify(expect)}）` : '保存失败' };
 	}
@@ -1751,15 +1767,40 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 				continue;
 			}
 			if (lock.type === 'mounting-hole') {
-				const hs = geo.mountingHoles || { count: 0, diameters: [] };
+				const hs = geo.mountingHoles || { count: 0, diameters: [], holes: [] };
 				const bad: string[] = [];
 				if (Number(exp.count ?? 0) !== Number(hs.count)) bad.push(`安装孔数量 ${exp.count} → ${hs.count}`);
+
 				const ds: number[] = hs.diameters || [];
 				if (exp.minDiameter != null && ds.length && Math.min(...ds) < Number(exp.minDiameter) - 1e-6) bad.push(`孔径 ${Math.min(...ds)} < 下限 ${exp.minDiameter}`);
 				if (exp.maxDiameter != null && ds.length && Math.max(...ds) > Number(exp.maxDiameter) + 1e-6) bad.push(`孔径 ${Math.max(...ds)} > 上限 ${exp.maxDiameter}`);
+
+				// 位置：按"约定孔位与当前孔位一一匹配"，允许 tolerance（默认 0.5mm）
+				const wantHoles: any[] = Array.isArray(exp.holes) ? exp.holes : [];
+				const gotHoles: any[] = Array.isArray(hs.holes) ? hs.holes : [];
+				if (wantHoles.length && gotHoles.length) {
+					const tol = Number(exp.tolerance ?? 0.5);
+					if (wantHoles.length !== gotHoles.length) {
+						bad.push(`安装孔数量 ${wantHoles.length} → ${gotHoles.length}`);
+					}
+					else {
+						const moved: number[] = [];
+						for (let i = 0; i < wantHoles.length; i++) {
+							const w = wantHoles[i];
+							const g = gotHoles[i];
+							const dist = Math.hypot(Number(g.x) - Number(w.x), Number(g.y) - Number(w.y));
+							if (dist > tol + 1e-6) moved.push(Math.round(dist * 100) / 100);
+							if (w.d != null && g.d != null && Math.abs(Number(g.d) - Number(w.d)) > 1e-6) {
+								bad.push(`孔径 ${w.d} → ${g.d}`);
+							}
+						}
+						if (moved.length) bad.push(`孔位偏移 ${moved.join('/')} mm（容差 ${tol}mm）`);
+					}
+				}
+
 				rows.push(bad.length
 					? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
-					: { ...base, status: 'PASS', detail: `安装孔 ${hs.count} 个（孔径 ${ds.join('/')}）` });
+					: { ...base, status: 'PASS', detail: `安装孔 ${hs.count} 个（孔径 ${ds.join('/')}，孔位一致）` });
 				continue;
 			}
 			if (lock.type === 'trace-width') {

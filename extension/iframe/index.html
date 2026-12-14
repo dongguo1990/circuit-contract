@@ -496,7 +496,7 @@
       try {
         const geoTypes = ['envelope', 'mounting-hole', 'trace-width'];
         const r = geoTypes.includes(opts.type)
-          ? await call('createGeometryContract', opts.type)
+          ? await call('createGeometryContract', opts.type, opts.reason)
           : await call('lockSelected', opts);
         setStatus(r.msg);
         $('newReason').value = '';

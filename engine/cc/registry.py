@@ -94,7 +94,7 @@ register(ContractType(
 # --------------------------------------------------------------------------
 register(ContractType(
     "mounting-hole", "C-26", "安装孔", "F4", "S2", "P3", "G3", "hard", False,
-    required_expect=("count",), optional_expect=("minDiameter", "maxDiameter"),
+    required_expect=("count",), optional_expect=("minDiameter", "maxDiameter", "holes", "tolerance"),
     doc="安装孔数量与孔径（mm）；由 PCB 几何读取，缺失时 SKIP。",
 ))
 register(ContractType(
