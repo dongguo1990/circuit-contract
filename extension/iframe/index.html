@@ -45,13 +45,15 @@
   #grip { position:fixed; left:0; top:0; bottom:0; width:7px; cursor:col-resize; background:transparent; z-index:99; }
   #grip:hover, #grip.dragging { background:rgba(76,159,254,.45); }
   body { padding-left:7px; }
-  #mask { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; z-index:100; }
+  #mask { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; z-index:100; padding:10px; overflow:hidden; }
   #mask.show { display:flex; align-items:center; justify-content:center; }
-  #modal { background:#262a30; border:1px solid var(--line); border-radius:10px; width:min(360px, 88vw); padding:14px; }
+  #modal { background:#262a30; border:1px solid var(--line); border-radius:10px; width:min(360px, 88vw); padding:14px; max-height:84vh; display:flex; flex-direction:column; }
   #modal h3 { margin:0 0 10px; font-size:13px; }
   #modal .field { margin-bottom:10px; }
   #modal label { display:block; color:var(--dim); font-size:11.5px; margin-bottom:4px; }
-  #modal .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; }
+  #modal .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:6px; flex:0 0 auto; }
+  #modalBody { overflow:auto; flex:1 1 auto; min-height:0; }
+  #modal h3 { flex:0 0 auto; }
 
   #toast { position: fixed; left: 12px; right: 12px; bottom: 34px; background:#2f3b4d; border:1px solid #3d4b60; color:var(--fg);
            padding:8px 10px; border-radius:8px; font-size:12px; display:none; z-index:200; box-shadow:0 4px 16px rgba(0,0,0,.4); }
@@ -432,21 +434,26 @@
       }
 
       $('modal').classList.add('wide');
-      openModal('详情 ' + id, body, null);
-      $('modalOk').style.display = 'none';
-      const restore = () => { $('modal').classList.remove('wide'); $('modalOk').style.display = ''; document.removeEventListener('click', restore, true); };
-      setTimeout(() => document.addEventListener('click', restore, true), 0);
+      openModal('详情 ' + id, body, null, { hideOk: true });
     }
 
     let modalOk = null;
-    function openModal(title, bodyHtml, onOk) {
+    function openModal(title, bodyHtml, onOk, opts) {
       $('modalTitle').textContent = title;
       $('modalBody').innerHTML = bodyHtml;
       modalOk = onOk;
+      $('modalOk').style.display = (opts && opts.hideOk) ? 'none' : '';
       $('mask').classList.add('show');
     }
-    function closeModal() { $('mask').classList.remove('show'); modalOk = null; }
+    function closeModal() {
+      $('mask').classList.remove('show');
+      $('modal').classList.remove('wide');
+      $('modalOk').style.display = '';
+      modalOk = null;
+    }
     $('modalCancel').addEventListener('click', closeModal);
+    $('mask').addEventListener('click', e => { if (e.target === $('mask')) closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
     $('modalOk').addEventListener('click', async () => {
       const fn = modalOk;
       closeModal();
@@ -603,11 +610,8 @@
           + '<tr><td>计数</td><td class="small">' + esc(JSON.stringify(g.counts || {})) + '</td></tr>'
           + '<tr><td>读取于</td><td class="small">' + esc(g.readAt || '') + '</td></tr>'
           + '</tbody></table>';
-        openModal('PCB 几何', body, null);
-        $('modalOk').style.display = 'none';
-        setTimeout(() => document.addEventListener('click', () => {
-          $('modalOk').style.display = '';
-        }, { once: true, capture: true }), 0);
+        $('modal').classList.add('wide');
+        openModal('PCB 几何', body, null, { hideOk: true });
       }
       catch (e) { toast('读取几何失败：' + (e && e.message ? e.message : e)); }
     });
@@ -623,12 +627,7 @@
             + '</td><td><code>' + esc(x.lockId || '') + '</code></td><td class="small">' + esc(x.note || '') + '</td></tr>').join('')
           + '</tbody></table>';
         $('modal').classList.add('wide');
-        openModal('操作历史（最近 ' + evs.length + ' 条）', body, null);
-        $('modalOk').style.display = 'none';
-        setTimeout(() => document.addEventListener('click', () => {
-          $('modal').classList.remove('wide');
-          $('modalOk').style.display = '';
-        }, { once: true, capture: true }), 0);
+        openModal('操作历史（最近 ' + evs.length + ' 条）', body, null, { hideOk: true });
       }
       catch (e) { toast('读取历史失败：' + (e && e.message ? e.message : e)); }
     });
