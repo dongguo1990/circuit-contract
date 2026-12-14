@@ -47,6 +47,9 @@ try {
   const m = code.match(/var\s+([A-Za-z0-9_$]+)\s*=\s*\(\(\)\s*=>/);
   if (m) exported = sandbox[m[1]] || null;
   console.log('esbuild global export:', m ? m[1] : '(not found)', '→', exported ? 'ok' : 'empty');
+
+  const versionMatch = code.match(/var CC_VERSION = "([0-9.]+)"/);
+  console.log('CC_VERSION in bundle:', versionMatch ? versionMatch[1] : '(not found)');
 }
 catch (e) {
   console.error('BUNDLE LOAD ERROR:', e && e.message);
@@ -64,6 +67,12 @@ if (manifestPath) {
         for (const sub of item.menuItems || []) if (sub.registerFn) names.add(sub.registerFn);
       }
     }
+  }
+
+  const vm2 = code.match(/var CC_VERSION = "([0-9.]+)"/);
+  if (vm2 && vm2[1] !== manifest.version) {
+    console.error(`VERSION MISMATCH: bundle CC_VERSION=${vm2[1]} but manifest=${manifest.version}`);
+    process.exit(1);
   }
 
   const missing = [...names].filter(n => !exported || typeof exported[n] !== 'function');
