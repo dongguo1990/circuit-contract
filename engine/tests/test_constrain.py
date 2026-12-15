@@ -29,7 +29,7 @@ class ConstrainTest(unittest.TestCase):
             snap(part(device="OTHER-PART", value="47nF")),
         )
         self.assertEqual(r.status, judge.PASS)
-        self.assertIn("约束范围", r.detail)
+        self.assertIn("约束 value 一致", r.detail)
 
     def test_value_only_still_catches_value_change(self):
         r = judge.evaluate(

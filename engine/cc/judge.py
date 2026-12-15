@@ -145,8 +145,27 @@ def _eval_part(lock: Lock, snapshot: A.Snapshot, res: A.Resolution) -> EvalResul
             return EvalResult(lock.id, lock.type, lock.strength, WARN,
                               "契约未约定参数值（旧契约），建议重新锁定", target)
 
-        scope = f"（约束范围：{'/'.join(constrain)}）" if constrain else ""
-        return EvalResult(lock.id, lock.type, lock.strength, PASS, f"型号/封装/参数一致{scope}", target)
+        checked: list[str] = []
+        if want("device") and exp.get("device"):
+            checked.append(f"型号 {exp['device']}")
+        if want("footprint") and exp.get("footprint"):
+            checked.append(f"封装 {exp['footprint']}")
+        if want("supplierId") and exp.get("supplierId"):
+            checked.append(f"料号 {exp['supplierId']}")
+        if want("value") and exp.get("value"):
+            checked.append(f"参数值 {exp['value']}")
+        if want("params") and exp.get("params"):
+            checked.append("参数 " + "/".join(f"{k}={v}" for k, v in exp["params"].items()))
+
+        if constrain:
+            skipped = [f for f in ("device", "footprint", "supplierId", "value", "params") if not want(f)]
+            detail = f"约束 {','.join(constrain)} 一致" + (f"（{'，'.join(checked)}）" if checked else "")
+            if skipped:
+                detail += f"；未约束 {','.join(skipped)}"
+        else:
+            detail = "型号/封装/参数一致" + (f"（{'，'.join(checked)}）" if checked else "")
+
+        return EvalResult(lock.id, lock.type, lock.strength, PASS, detail, target)
 
     if lock.type == "presence":
         must = bool((lock.expect or {}).get("must", True))

@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.9.7';
+const CC_VERSION = '0.9.8';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -1963,7 +1963,25 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 				details.push(`${m.ref}: 契约未约定参数值（旧契约），建议重新锁定`);
 				continue;
 			}
-			details.push(`${m.ref}: 一致`);
+			// 说明"比对了什么"，而不是笼统的"一致"
+			const checked: string[] = [];
+			if (want('device') && exp.device) checked.push(`型号 ${exp.device}`);
+			if (want('footprint') && exp.footprint) checked.push(`封装 ${exp.footprint}`);
+			if (want('supplierId') && exp.supplierId) checked.push(`料号 ${exp.supplierId}`);
+			if (want('value') && exp.value) checked.push(`参数值 ${exp.value}`);
+			if (want('params') && exp.params && Object.keys(exp.params).length) {
+				checked.push('参数 ' + Object.keys(exp.params).map(k => `${k}=${exp.params[k]}`).join('/'));
+			}
+
+			if (constrain) {
+				const skipped = ['device', 'footprint', 'supplierId', 'value', 'params'].filter(f => !want(f));
+				details.push(`${m.ref}: 约束 ${constrain.join(',')} 一致`
+					+ (checked.length ? `（${checked.join('，')}）` : '')
+					+ (skipped.length ? `；未约束 ${skipped.join(',')}` : ''));
+			}
+			else {
+				details.push(`${m.ref}: 型号/封装/参数一致` + (checked.length ? `（${checked.join('，')}）` : ''));
+			}
 		}
 		const worst: EvalStatus = hasUnresolved ? 'UNRESOLVED' : hasFail ? 'FAIL' : hasWarn ? 'WARN' : 'PASS';
 
