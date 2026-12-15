@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.9.6';
+const CC_VERSION = '0.9.7';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -180,9 +180,14 @@ export async function getPanelState(): Promise<any> {
 	let selection = 0;
 	try {
 		const sel = await eda.sch_SelectControl.getAllSelectedPrimitives();
-		selection = (sel || []).length;
+		selection += (sel || []).length;
 	}
-	catch { selection = 0; }
+	catch { /* 不在原理图 */ }
+	try {
+		const sel = await eda.pcb_SelectControl.getAllSelectedPrimitives();
+		selection += (sel || []).length;
+	}
+	catch { /* 不在 PCB */ }
 
 	const access = currentAccess();
 	return {
@@ -1612,6 +1617,7 @@ async function readPcbGeometry(): Promise<any> {
 	const comps: any[] = (await eda.pcb_PrimitiveComponent.getAll()) || [];
 	const lines: any[] = (await eda.pcb_PrimitiveLine.getAll()) || [];
 	const pads: any[] = (await eda.pcb_PrimitivePad.getAll()) || [];
+	const fills: any[] = (await eda.pcb_PrimitiveFill.getAll()) || [];
 
 	const xs: number[] = [];
 	const ys: number[] = [];
@@ -1637,21 +1643,46 @@ async function readPcbGeometry(): Promise<any> {
 		.filter(pd => Array.isArray(pd.hole) && Number(pd.hole[1]) > 0)
 		.map(pd => Math.round(Number(pd.hole[1]) * MIL2MM * 100) / 100);
 
-	// 安装孔：孔径 >= 2mm 的焊盘/孔（普通插件孔通常 < 1.2mm），同时记录位置
+	// 安装孔：
+	//   a) 孔径 >= 2mm 的焊盘/孔（普通插件孔通常 < 1.2mm）
+	//   b) Multi-Layer 上的圆形填充（常见"安装孔"画法，选择时类型显示为 Region/Fill）
 	const mountingPads = pads
 		.filter(pd => Array.isArray(pd.hole) && Number(pd.hole[1]) * MIL2MM >= 2.0)
 		.map(pd => ({
+			id: pd.primitiveId,
+			kind: 'pad',
 			x: Math.round(Number(pd.x) * MIL2MM * 100) / 100,
 			y: Math.round(Number(pd.y) * MIL2MM * 100) / 100,
 			d: Math.round(Number(pd.hole[1]) * MIL2MM * 100) / 100,
 		}));
-	const mounting = mountingPads.map(h => h.d);
+
+	const mountingFills = fills
+		.map(fl => {
+			const poly = fl && fl.complexPolygon && fl.complexPolygon.polygon;
+			if (!Array.isArray(poly) || poly[0] !== 'CIRCLE') return null;
+			const x = Number(poly[1]);
+			const y = Number(poly[2]);
+			const r = Number(poly[3]);
+			const d = Math.round(r * 2 * MIL2MM * 100) / 100;
+			if (d < 2.0) return null;
+			return {
+				id: fl.primitiveId,
+				kind: 'fill',
+				x: Math.round(x * MIL2MM * 100) / 100,
+				y: Math.round(y * MIL2MM * 100) / 100,
+				d,
+			};
+		})
+		.filter(Boolean);
+
+	const mountingPadsAll = [...mountingPads, ...mountingFills];
+	const mounting = mountingPadsAll.map(h => h.d);
 
 	return {
 		project: pcbs[0].name,
 		bbox,
 		traceWidth: widths.length ? { min: Math.min(...widths), max: Math.max(...widths) } : null,
-		mountingHoles: { count: mountingPads.length, diameters: mounting, holes: mountingPads },
+		mountingHoles: { count: mountingPadsAll.length, diameters: mounting, holes: mountingPadsAll },
 		counts: { components: comps.length, lines: lines.length, pads: pads.length, holes: holes.length },
 		readAt: fmtTime(nowIso()),
 	};
@@ -1690,17 +1721,37 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 		let expect: any = null;
 		if (type === 'envelope' && geo.bbox) expect = { width: geo.bbox.width, height: geo.bbox.height, tolerance: 0.05 };
 		if (type === 'mounting-hole' && geo.mountingHoles) {
-			const ds = geo.mountingHoles.diameters || [];
-			const holes = geo.mountingHoles.holes || [];
+			const allHoles = geo.mountingHoles.holes || [];
 			if (!geo.mountingHoles.count) {
-				return { ok: false, msg: '没有识别到安装孔（要求孔径 ≥ 2mm 的焊盘/孔）；请确认板上确有安装孔' };
+				return { ok: false, msg: '没有识别到安装孔（要求孔径 ≥ 2mm 的焊盘/孔，或 Multi-Layer 上的圆形填充）' };
 			}
+
+			// 若 PCB 里选中了某个/某些孔，只约束选中的那些
+			let holes = allHoles;
+			let selectedNote = '';
+			try {
+				const sel = (await eda.pcb_SelectControl.getAllSelectedPrimitives()) || [];
+				const ids = new Set(sel.map((s: any) => s.getState_PrimitiveId?.()).filter(Boolean));
+				const picked = allHoles.filter((h: any) => ids.has(h.id));
+				if (picked.length) {
+					holes = picked;
+					selectedNote = '（仅约束选中的 ' + picked.length + ' 个孔）';
+				}
+			}
+			catch { /* 未选中也没关系，退化为全部 */ }
+
+			const ds = holes.map((h: any) => h.d);
 			expect = {
-				count: geo.mountingHoles.count,
+				count: holes.length,
 				...(ds.length ? { minDiameter: Math.min(...ds), maxDiameter: Math.max(...ds) } : {}),
 				holes,
 				tolerance: 0.5,
 			};
+			if (selectedNote) {
+				// 记到理由里，便于审计
+				if (reason) reason = reason + selectedNote;
+				else reason = selectedNote.replace(/^（|）$/g, '');
+			}
 		}
 		if (type === 'trace-width' && geo.traceWidth) expect = { min: geo.traceWidth.min, max: geo.traceWidth.max };
 
