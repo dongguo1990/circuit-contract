@@ -81,6 +81,8 @@ def _fail_or_warn(lock: Lock, detail: str, evidence: dict[str, Any]) -> EvalResu
 def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
     if lock.type == "relation":
         return _eval_relation(lock, snapshot)
+    if lock.type == "length-budget":
+        return _eval_length_budget(lock, snapshot)
     if lock.type in ("envelope", "mounting-hole", "trace-width"):
         return _eval_geometry(lock, snapshot)
 
@@ -565,6 +567,32 @@ def _eval_geometry(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
                           f"线宽区间 {got_min}~{got_max} mm", "PCB")
 
     return EvalResult(lock.id, lock.type, lock.strength, SKIP, f"{lock.type} 的几何判定未实现")
+
+
+def _eval_length_budget(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
+    pcb = snapshot.pcb or {}
+    lens = pcb.get("netLengths") or {}
+    if not lens:
+        return EvalResult(lock.id, lock.type, lock.strength, SKIP, "没有 PCB 网络长度数据")
+
+    net = (lock.anchor.fingerprint or {}).get("name") or lock.anchor.human_ref or ""
+    if not net:
+        return EvalResult(lock.id, lock.type, lock.strength, SKIP, "契约未指定网络名")
+
+    got = lens.get(net)
+    if got is None:
+        return EvalResult(lock.id, lock.type, lock.strength, UNRESOLVED, f"网络 {net} 没有走线长度")
+
+    exp = lock.expect or {}
+    problems: list[str] = []
+    if exp.get("maxMil") is not None and got > float(exp["maxMil"]) + 1e-6:
+        problems.append(f"长度 {got:.1f} mil > 上限 {exp['maxMil']} mil")
+    if exp.get("minMil") is not None and got < float(exp["minMil"]) - 1e-6:
+        problems.append(f"长度 {got:.1f} mil < 下限 {exp['minMil']} mil")
+    if problems:
+        return _fail_or_warn(lock, "；".join(problems), {"net": net, "lengthMil": got})
+    return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                      f"网络 {net} 长度 {got:.1f} mil 在预算内", net)
 
 
 def judge(contract: Any, snapshot: A.Snapshot) -> Report:

@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.9.8';
+const CC_VERSION = '0.10.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -366,7 +366,7 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		if (!doc.locks.length) return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: '没有契约可检查' };
 
 		const snapshot: any = await withSchematicPage(async () => readParts());
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn();
 		}
 		const rows = await evalRows(doc, snapshot);
@@ -1634,10 +1634,26 @@ async function readPcbGeometry(): Promise<any> {
 		}
 		: null;
 
-	const widths = lines
+	// 铜层判定：顶层(1)/底层(2)/内层(15..46) —— 丝印/装配等不计入线宽
+	const isCopper = (layer: number) => layer === 1 || layer === 2 || (layer >= 15 && layer <= 46);
+
+	const copperLines = lines.filter(l => isCopper(Number(l.layer)));
+	const widths = copperLines
 		.map(l => Number(l.lineWidth) || 0)
 		.filter(w => w > 0)
 		.map(w => Math.round(w * MIL2MM * 1000) / 1000);
+
+	// 每个网络的总走线长度（mil，直线段累加，含多层）
+	const netLengths: Record<string, number> = {};
+	for (const l of copperLines) {
+		const net = l.net;
+		if (!net) continue;
+		const dx = Number(l.endX) - Number(l.startX);
+		const dy = Number(l.endY) - Number(l.startY);
+		const len = Math.sqrt(dx * dx + dy * dy);
+		if (!Number.isFinite(len)) continue;
+		netLengths[net] = Math.round(((netLengths[net] || 0) + len) * 10) / 10;
+	}
 
 	const holes = pads
 		.filter(pd => Array.isArray(pd.hole) && Number(pd.hole[1]) > 0)
@@ -1682,6 +1698,7 @@ async function readPcbGeometry(): Promise<any> {
 		project: pcbs[0].name,
 		bbox,
 		traceWidth: widths.length ? { min: Math.min(...widths), max: Math.max(...widths) } : null,
+		netLengths,
 		mountingHoles: { count: mountingPadsAll.length, diameters: mounting, holes: mountingPadsAll },
 		counts: { components: comps.length, lines: lines.length, pads: pads.length, holes: holes.length },
 		readAt: fmtTime(nowIso()),
@@ -1796,6 +1813,25 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 		const target = members.map(m => m.ref).filter(Boolean).join('+');
 		const base = { lockId: lock.id, type: lock.type, target, strength: lock.strength };
 		const kindOf = (members[0]?.anchor?.fingerprint as any)?.kind;
+
+		if (lock.type === 'length-budget') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const net = (lock.anchor.fingerprint as any)?.name || lock.anchor.humanRef || '';
+			const got = (geo.netLengths || {})[net];
+			if (got === undefined || got === null) {
+				rows.push({ ...base, status: 'UNRESOLVED', detail: `网络 ${net} 没有走线长度` });
+				continue;
+			}
+			const exp: any = lock.expect || {};
+			const bad: string[] = [];
+			if (exp.maxMil != null && got > Number(exp.maxMil) + 1e-6) bad.push(`长度 ${got} mil > 上限 ${exp.maxMil} mil`);
+			if (exp.minMil != null && got < Number(exp.minMil) - 1e-6) bad.push(`长度 ${got} mil < 下限 ${exp.minMil} mil`);
+			rows.push(bad.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
+				: { ...base, status: 'PASS', detail: `网络 ${net} 长度 ${got} mil 在预算内` });
+			continue;
+		}
 
 		if (['envelope', 'mounting-hole', 'trace-width'].includes(lock.type)) {
 			const geo = snapshot.pcb;
@@ -2042,7 +2078,7 @@ export async function checkContract(): Promise<void> {
 		}
 
 		const snapshot: any = await withSchematicPage(async () => readParts());
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn();
 		}
 		const rows = await evalRows(doc, snapshot);
