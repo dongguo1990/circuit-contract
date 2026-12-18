@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.12.0';
+const CC_VERSION = '0.12.1';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -2203,9 +2203,10 @@ export async function selectLockedObjects(): Promise<{ ok: boolean, msg: string 
 		const refs = [...new Set(doc.locks.flatMap(l => subjectMembers(l).map(m => m.ref)).filter(r => r && r !== 'PCB'))];
 		if (!refs.length) return { ok: false, msg: '没有可定位的已锁定对象' };
 
-		// 原理图优先
+		// 原理图：扫描各页，取命中最多的一页
 		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
 		let ids: string[] = [];
+		let bestPage: any = null;
 		for (const pg of pages) {
 			try {
 				const tab = await eda.dmt_EditorControl.openDocument(pg.uuid);
@@ -2213,29 +2214,33 @@ export async function selectLockedObjects(): Promise<{ ok: boolean, msg: string 
 				await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
 				const comps = await eda.sch_PrimitiveComponent.getAll();
 				const hit = (comps || []).filter((c: any) => refs.includes(c.designator)).map((c: any) => c.primitiveId).filter(Boolean);
-				if (hit.length) { ids = hit; break; }
+				if (hit.length > ids.length) { ids = hit; bestPage = pg; }
 			}
 			catch { /* next */ }
 		}
-		if (!ids.length) {
-			// PCB
-			const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
-			const tab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+
+		if (ids.length && bestPage) {
+			const tab = await eda.dmt_EditorControl.openDocument(bestPage.uuid);
 			await eda.dmt_EditorControl.activateDocument(tab);
-			await eda.dmt_EditorControl.waitForDocumentReady(tab, 5000);
-			const comps = await eda.pcb_PrimitiveComponent.getAll();
-			ids = (comps || []).filter((c: any) => refs.includes(c.designator)).map((c: any) => c.primitiveId).filter(Boolean);
-			if (ids.length) {
-				await eda.pcb_SelectControl.doSelectPrimitives(ids);
-				try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
-				return { ok: true, msg: `已在 PCB 选中 ${ids.length} 个被锁定器件` };
-			}
-			return { ok: false, msg: '画布上没有找到被锁定的器件' };
+			await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
+			await eda.sch_SelectControl.doSelectPrimitives(ids);
+			try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
+			return { ok: true, msg: `已在原理图「${bestPage.name}」选中 ${ids.length} 个被锁定器件（共 ${refs.length} 个被锁定对象）` };
 		}
 
-		await eda.sch_SelectControl.doSelectPrimitives(ids);
-		try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
-		return { ok: true, msg: `已在原理图选中 ${ids.length} 个被锁定器件` };
+		// PCB 兜底
+		const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+		const tab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+		await eda.dmt_EditorControl.activateDocument(tab);
+		await eda.dmt_EditorControl.waitForDocumentReady(tab, 5000);
+		const comps = await eda.pcb_PrimitiveComponent.getAll();
+		const pcbIds = (comps || []).filter((c: any) => refs.includes(c.designator)).map((c: any) => c.primitiveId).filter(Boolean);
+		if (pcbIds.length) {
+			await eda.pcb_SelectControl.doSelectPrimitives(pcbIds);
+			try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
+			return { ok: true, msg: `已在 PCB 选中 ${pcbIds.length} 个被锁定器件` };
+		}
+		return { ok: false, msg: '画布上没有找到被锁定的器件' };
 	}
 	catch (e: any) {
 		return { ok: false, msg: `选中失败：${e?.message ?? e}` };
@@ -2256,6 +2261,16 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 	try {
 		// 先捕获选区（读几何/切页会丢失选区）
 		let preNets: string[] = [];
+		let prePlacementRefs: string[] = [];
+		if (type === 'placement') {
+			try {
+				const sel = (await eda.pcb_SelectControl.getAllSelectedPrimitives()) || [];
+				const ids = new Set(sel.map((s: any) => s.getState_PrimitiveId?.()).filter(Boolean));
+				const comps = (await eda.pcb_PrimitiveComponent.getAll()) || [];
+				prePlacementRefs = comps.filter(c => ids.has(c.primitiveId) && c.designator).map(c => c.designator);
+			}
+			catch { prePlacementRefs = []; }
+		}
 		if (type === 'length-match') {
 			try {
 				const sel = (await eda.pcb_SelectControl.getAllSelectedPrimitives()) || [];
@@ -2318,14 +2333,7 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 			expect = { nets: preNets, toleranceMm: 5 };
 		}
 		if (type === 'placement') {
-			let refs: string[] = [];
-			try {
-				const sel = (await eda.pcb_SelectControl.getAllSelectedPrimitives()) || [];
-				const ids = new Set(sel.map((s: any) => s.getState_PrimitiveId?.()).filter(Boolean));
-				const comps = (await eda.pcb_PrimitiveComponent.getAll()) || [];
-				refs = comps.filter(c => ids.has(c.primitiveId) && c.designator).map(c => c.designator);
-			}
-			catch { refs = []; }
+			const refs = prePlacementRefs;
 			if (!refs.length) return { ok: false, msg: '空间锚定需要先在 PCB 里选中器件' };
 			const out: Lock[] = [];
 			for (const ref of refs) {
