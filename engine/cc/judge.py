@@ -83,6 +83,10 @@ def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
         return _eval_relation(lock, snapshot)
     if lock.type == "length-budget":
         return _eval_length_budget(lock, snapshot)
+    if lock.type == "length-match":
+        return _eval_length_match(lock, snapshot)
+    if lock.type == "impedance":
+        return _eval_impedance(lock, snapshot)
     if lock.type in ("envelope", "mounting-hole", "trace-width", "stackup", "safety-spacing"):
         return _eval_geometry(lock, snapshot)
 
@@ -625,6 +629,47 @@ def _eval_length_budget(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
         return _fail_or_warn(lock, "；".join(problems), {"net": net, "lengthMil": got})
     return EvalResult(lock.id, lock.type, lock.strength, PASS,
                       f"网络 {net} 长度 {got:.1f} mil 在预算内", net)
+
+
+def _eval_length_match(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
+    pcb = snapshot.pcb or {}
+    lens = pcb.get("netLengths") or {}
+    if not lens:
+        return EvalResult(lock.id, lock.type, lock.strength, SKIP, "没有 PCB 网络长度数据")
+
+    exp = lock.expect or {}
+    nets = exp.get("nets") or []
+    if len(nets) < 2:
+        return EvalResult(lock.id, lock.type, lock.strength, SKIP, "等长组至少需要 2 个网络")
+
+    missing = [n for n in nets if n not in lens]
+    if missing:
+        return EvalResult(lock.id, lock.type, lock.strength, UNRESOLVED, f"网络没有走线长度：{', '.join(missing)}")
+
+    mm = {n: float(lens[n]) * 0.0254 for n in nets}
+    spread = max(mm.values()) - min(mm.values())
+    tol = float(exp.get("toleranceMm", 5) or 5)
+    detail = "，".join(f"{n}={mm[n]:.1f}mm" for n in nets)
+    if spread > tol + 1e-6:
+        return _fail_or_warn(lock, f"长度差 {spread:.1f}mm > 容差 {tol}mm（{detail}）", {"nets": mm, "spread": spread})
+    return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                      f"长度差 {spread:.1f}mm ≤ 容差 {tol}mm（{detail}）", "+".join(nets))
+
+
+def _eval_impedance(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
+    pcb = snapshot.pcb or {}
+    imp = pcb.get("impedance") or {}
+    if not imp or imp.get("ohm") is None:
+        return EvalResult(lock.id, lock.type, lock.strength, SKIP, "缺少叠层/线宽，无法估算阻抗")
+
+    exp = lock.expect or {}
+    want = float(exp.get("ohm", 50))
+    got = float(imp["ohm"])
+    tol = float(exp.get("tolerance", 0.15) or 0.15)
+    if abs(got - want) > want * tol + 1e-6:
+        return _fail_or_warn(lock, f"估算阻抗 {got:.1f}Ω 与约定 {want}Ω 偏差 {(got - want) / want * 100:.1f}%（近似微带模型）", imp)
+    return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                      f"估算阻抗 {got:.1f}Ω（约定 {want}Ω，近似微带模型）", imp.get("net") or "PCB")
 
 
 def judge(contract: Any, snapshot: A.Snapshot) -> Report:

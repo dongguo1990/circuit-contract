@@ -104,6 +104,17 @@ register(ContractType(
 ))
 
 register(ContractType(
+    "length-match", "C-28", "等长组", "F2", "S3", "P4", "G3", "soft", False,
+    required_expect=("nets",), optional_expect=("toleranceMm",),
+    doc="多个网络的总长度差需在容差内（mm）；长度从 PCB 走线累计。",
+))
+register(ContractType(
+    "impedance", "C-29", "特征阻抗", "F4", "S2", "P4", "G2", "soft", False,
+    required_expect=("ohm",), optional_expect=("tolerance", "note"),
+    doc="按微带线近似模型估算特征阻抗并与约定比较（近似值，仅作提示）。",
+))
+
+register(ContractType(
     "relation", "C-25", "关联性约束", "F7", "S3", "P3", "G3", "hard", True,
     required_expect=("expr",), optional_expect=("desc", "unit"),
     doc="用表达式表达多个对象之间的数值关系，例如 1.44 / ((R5 + 2*R8) * C1) >= 900。",
@@ -253,6 +264,8 @@ TYPE_META: dict[str, tuple[str, str]] = {
     "envelope": ("mechanical", "bbox"),
     "mounting-hole": ("mechanical", "pcb"),
     "trace-width": ("layout", "pcb"),
+    "length-match": ("layout", "pcb"),
+    "impedance": ("layout", "pcb"),
     "stackup": ("manufacturing", "pcb"),
     "keepout": ("layout", "pcb"),
     "safety-spacing": ("layout", "pcb"),

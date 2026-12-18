@@ -103,6 +103,8 @@
           <option value="trace-width">走线宽度 trace-width</option>
           <option value="stackup">板框叠层 stackup</option>
           <option value="safety-spacing">安规间距 safety-spacing</option>
+          <option value="length-match">等长组 length-match</option>
+          <option value="impedance">特征阻抗 impedance</option>
           <option value="note">注记 note</option>
         </select>
         <select id="newStrength">
@@ -496,7 +498,7 @@
         expr: $('newExpr').value,
       };
       try {
-        const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing'];
+        const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance'];
         const r = geoTypes.includes(opts.type)
           ? await call('createGeometryContract', opts.type, opts.reason)
           : await call('lockSelected', opts);

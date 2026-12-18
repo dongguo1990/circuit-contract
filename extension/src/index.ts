@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.10.1';
+const CC_VERSION = '0.10.2';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -366,7 +366,7 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		if (!doc.locks.length) return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: '没有契约可检查' };
 
 		const snapshot: any = await withSchematicPage(async () => readParts());
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn();
 		}
 		const rows = await evalRows(doc, snapshot);
@@ -1709,6 +1709,33 @@ async function readPcbGeometry(): Promise<any> {
 	}
 	catch { stackup = null; }
 
+	// 特征阻抗近似（微带线模型）：用叠层介质厚度/介电常数 + 铜层线宽/厚度估算
+	let impedance: any = null;
+	try {
+		if (stackup && stackup.layers && stackup.layers.length && widths.length) {
+			const substrate = (stackup.layers as any[]).find(l => (l.kind === 'substrate' || l.kind === 'dielectric' || /SUBSTRATE|介电/i.test(String(l.name || ''))) && Number(l.thickness) > 0 && Number(l.thickness) > 0);
+			const h = substrate ? Number(substrate.thickness) : 0;
+			const er = substrate ? Number((substrate as any).permittivity) || 4.2 : 0;
+			const copper = (stackup.layers as any[]).filter(l => l.kind === 'copper').map(l => Number(l.thickness) || 0);
+			const tc = copper.length ? copper.reduce((a, b) => a + b, 0) / copper.length : 0.035;
+			if (h > 0) {
+				const z0 = (w: number) => {
+					const wEff = Math.max(0.05, w);
+					return Math.round((87 / Math.sqrt(er + 1.41)) * Math.log(5.98 * h / (0.8 * wEff + tc)) * 10) / 10;
+				};
+				impedance = {
+					ohm: z0(widths[0]),
+					minOhm: z0(Math.min(...widths)),
+					maxOhm: z0(Math.max(...widths)),
+					er, h, w: widths[0], t: Math.round(tc * 1000) / 1000,
+					model: 'microstrip-approx',
+					net: null,
+				};
+			}
+		}
+	}
+	catch { impedance = null; }
+
 	// DRC：只关心间距类违规
 	let drc: any = null;
 	try {
@@ -1730,6 +1757,7 @@ async function readPcbGeometry(): Promise<any> {
 		netLengths,
 		stackup,
 		drc,
+		impedance,
 		mountingHoles: { count: mountingPadsAll.length, diameters: mounting, holes: mountingPadsAll },
 		counts: { components: comps.length, lines: lines.length, pads: pads.length, holes: holes.length },
 		readAt: fmtTime(nowIso()),
@@ -1808,6 +1836,25 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 		if (type === 'safety-spacing') {
 			expect = { minMm: 0.2 };
 		}
+		if (type === 'length-match') {
+			// 从 PCB 选区里取网络；不足两个时退化为"最长的两个网络"
+			let nets: string[] = [];
+			try {
+				const sel = (await eda.pcb_SelectControl.getAllSelectedPrimitives()) || [];
+				const ids = new Set(sel.map((s: any) => s.getState_PrimitiveId?.()).filter(Boolean));
+				const all = (await eda.pcb_PrimitiveLine.getAll()) || [];
+				nets = [...new Set(all.filter(l => ids.has(l.primitiveId) && l.net).map(l => String(l.net)))];
+			}
+			catch { nets = []; }
+			if (nets.length < 2) {
+				return { ok: false, msg: '等长组需要先选中至少 2 个网络（在 PCB 里选中相关走线）' };
+			}
+			expect = { nets, toleranceMm: 5 };
+		}
+		if (type === 'impedance') {
+			if (!geo.impedance) return { ok: false, msg: '缺少叠层/线宽数据，无法创建阻抗契约' };
+			expect = { ohm: geo.impedance.ohm, tolerance: 0.15 };
+		}
 
 		if (!expect) return { ok: false, msg: `当前 PCB 没有可用于 ${type} 的几何数据` };
 
@@ -1875,6 +1922,42 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			rows.push(v.length
 				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `DRC 间距违规 ${v.length} 条：${v[0]}` }
 				: { ...base, status: 'PASS', detail: 'DRC 未报告间距类违规' });
+			continue;
+		}
+
+		if (lock.type === 'length-match') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const lens = geo.netLengths || {};
+			const exp: any = lock.expect || {};
+			const nets: string[] = exp.nets || [];
+			if (nets.length < 2) { rows.push({ ...base, status: 'SKIP', detail: '等长组至少需要 2 个网络' }); continue; }
+			const missing = nets.filter(n => lens[n] === undefined || lens[n] === null);
+			if (missing.length) { rows.push({ ...base, status: 'UNRESOLVED', detail: `网络没有走线长度：${missing.join(', ')}` }); continue; }
+			const mm: Record<string, number> = {};
+			for (const n of nets) mm[n] = Math.round(Number(lens[n]) * 0.0254 * 10) / 10;
+			const vals = nets.map(n => mm[n]);
+			const spread = Math.max(...vals) - Math.min(...vals);
+			const tol = Number(exp.toleranceMm ?? 5);
+			const detail = nets.map(n => `${n}=${mm[n]}mm`).join('，');
+			rows.push(spread > tol + 1e-6
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `长度差 ${spread.toFixed(1)}mm > 容差 ${tol}mm（${detail}）` }
+				: { ...base, status: 'PASS', detail: `长度差 ${spread.toFixed(1)}mm ≤ 容差 ${tol}mm（${detail}）` });
+			continue;
+		}
+
+		if (lock.type === 'impedance') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const imp = geo.impedance;
+			if (!imp || imp.ohm == null) { rows.push({ ...base, status: 'SKIP', detail: '缺少叠层/线宽，无法估算阻抗' }); continue; }
+			const exp: any = lock.expect || {};
+			const want = Number(exp.ohm ?? 50);
+			const got = Number(imp.ohm);
+			const tol = Number(exp.tolerance ?? 0.15);
+			rows.push(Math.abs(got - want) > want * tol + 1e-6
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `估算阻抗 ${got}Ω 与约定 ${want}Ω 偏差（近似微带模型）` }
+				: { ...base, status: 'PASS', detail: `估算阻抗 ${got}Ω（约定 ${want}Ω，近似微带模型）` });
 			continue;
 		}
 
@@ -2142,7 +2225,7 @@ export async function checkContract(): Promise<void> {
 		}
 
 		const snapshot: any = await withSchematicPage(async () => readParts());
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn();
 		}
 		const rows = await evalRows(doc, snapshot);
