@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.10.2';
+const CC_VERSION = '0.11.1';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -296,7 +296,7 @@ export async function getLockDetail(id: string): Promise<any> {
 		const lock = doc.locks.find(l => l.id === id);
 		if (!lock) return { ok: false, msg: `契约 ${id} 不存在` };
 
-		const parts = await withSchematicPage(async () => (await readParts()).parts);
+		const parts = (await readSnapshotAll()).parts;
 		const members = subjectMembers(lock).map(m => {
 			const cur = parts.find(p => p.designator === m.ref);
 			return {
@@ -365,7 +365,7 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		const doc = await loadDocAsync(info.uuid, info.name);
 		if (!doc.locks.length) return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: '没有契约可检查' };
 
-		const snapshot: any = await withSchematicPage(async () => readParts());
+		const snapshot: any = await readSnapshotAll();
 		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn();
 		}
@@ -810,6 +810,74 @@ function pickParams(other: any): Record<string, string> {
 		if (v !== undefined && v !== null && String(v).trim()) out[k] = String(v).trim();
 	}
 	return out;
+}
+
+
+// ---------------------------------------------------------------------------
+// 多页原理图：遍历所有页面读取器件与网络（单页工程自动退化为 1 次读取）
+// ---------------------------------------------------------------------------
+const snapshotCache: { at: number, uuid: string, parts: PartRec[], nets: Record<string, string[]> } = {
+	at: 0, uuid: '', parts: [], nets: {},
+};
+
+/** 手动失效快照缓存（编辑后想立刻看到新数据时调用）。 */
+export async function refreshSnapshot(): Promise<{ ok: boolean, msg: string }> {
+	snapshotCache.at = 0;
+	snapshotCache.uuid = '';
+	return { ok: true, msg: '已清空快照缓存，下一次检查会重新读取全部原理图页' };
+}
+
+async function readSnapshotAll(): Promise<{ parts: PartRec[], nets: Record<string, string[]> }> {
+	const info = await projectInfo();
+	const CACHE_TTL = 5 * 60 * 1000;
+	if (snapshotCache.uuid === info.uuid && snapshotCache.at && Date.now() - snapshotCache.at < CACHE_TTL) {
+		return { parts: snapshotCache.parts, nets: snapshotCache.nets };
+	}
+
+	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+	if (!pages.length) throw new Error('工程里没有原理图页');
+
+	let beforePcb: any;
+	try { beforePcb = await eda.dmt_Pcb.getCurrentPcbInfo(); } catch { beforePcb = undefined; }
+
+	const parts: PartRec[] = [];
+	const seen = new Set<string>();
+	const nets: Record<string, string[]> = {};
+
+	try {
+		for (const pg of pages) {
+			try {
+				const tab = await eda.dmt_EditorControl.openDocument(pg.uuid);
+				await eda.dmt_EditorControl.activateDocument(tab);
+				await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
+				const snap = await readParts();
+				for (const part of snap.parts) {
+					if (!part.designator || seen.has(part.designator)) continue;
+					seen.add(part.designator);
+					parts.push(part);
+				}
+				for (const [name, eps] of Object.entries(snap.nets)) {
+					(nets[name] = nets[name] || []).push(...(eps as string[]));
+				}
+			}
+			catch { /* 单页读取失败继续下一页 */ }
+		}
+	}
+	finally {
+		if (beforePcb && beforePcb.uuid) {
+			try {
+				const back = await eda.dmt_EditorControl.openDocument(beforePcb.uuid);
+				await eda.dmt_EditorControl.activateDocument(back);
+			}
+			catch { /* 恢复失败不影响主流程 */ }
+		}
+	}
+
+	snapshotCache.at = Date.now();
+	snapshotCache.uuid = info.uuid;
+	snapshotCache.parts = parts;
+	snapshotCache.nets = nets;
+	return { parts, nets };
 }
 
 async function readParts(): Promise<{ parts: PartRec[]; nets: Record<string, string[]> }> {
@@ -2224,7 +2292,7 @@ export async function checkContract(): Promise<void> {
 			return;
 		}
 
-		const snapshot: any = await withSchematicPage(async () => readParts());
+		const snapshot: any = await readSnapshotAll();
 		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn();
 		}
@@ -2348,7 +2416,7 @@ async function approveLock(lockId: string): Promise<{ ok: boolean, msg: string }
 	const members = subjectMembers(lock);
 	if (!members.length || !members[0].ref) return { ok: false, msg: '整板类契约不支持逐条批准' };
 
-	const parts = await withSchematicPage(async () => (await readParts()).parts);
+	const parts = (await readSnapshotAll()).parts;
 	const now = nowIso();
 	const missing: string[] = [];
 
@@ -2408,7 +2476,7 @@ async function handlePanelMessage(ev: any): Promise<void> {
 		if (d.type === 'check') {
 			const info = await projectInfo();
 			const doc = await loadDocAsync(info.uuid, info.name);
-			const snapshot = await withSchematicPage(async () => readParts());
+			const snapshot = await readSnapshotAll();
 			const rows = await evalRows(doc, snapshot);
 			reply('checkResult', { at: fmtTime(nowIso()), rows });
 			return;
@@ -2511,7 +2579,7 @@ export async function diagnose(): Promise<void> {
 	}
 
 	try {
-		const snap = await withSchematicPage(async () => readParts());
+		const snap = await readSnapshotAll();
 		lines.push(`工程抽取：器件 ${snap.parts.length} 个 / 网络 ${Object.keys(snap.nets).length} 个`);
 	}
 	catch (e: any) {
@@ -2712,7 +2780,7 @@ export async function selftest(designator?: string): Promise<any> {
 		const info = await projectInfo();
 		out.project = info;
 
-		const parts = await withSchematicPage(async () => (await readParts()).parts);
+		const parts = (await readSnapshotAll()).parts;
 		out.steps.push(`读取器件 ${parts.length} 个`);
 		const target = parts.find(p => p.designator === (designator || parts[0]?.designator));
 		out.target = target ? `${target.designator} / ${target.device}` : null;
@@ -2728,7 +2796,7 @@ export async function selftest(designator?: string): Promise<any> {
 		const mirror = await loadMirror(info.uuid, info.name);
 		out.mirror = { dir, exists: !!mirror, locks: mirror ? mirror.locks.length : 0 };
 
-		const snap = await withSchematicPage(async () => readParts());
+		const snap = await readSnapshotAll();
 		const verdicts = doc.locks.map((lock) => {
 			if ((lock.anchor.fingerprint as any).kind === 'part') {
 				const r = resolvePart(lock, snap.parts);
@@ -2759,6 +2827,7 @@ export async function selftest(designator?: string): Promise<any> {
 	getLlmConfig,
 	setLlmConfig,
 	parseRelationSmart,
+	refreshSnapshot,
 	getPcbGeometry,
 	createGeometryContract,
 	runCheck,
@@ -2834,24 +2903,48 @@ export async function scanAnnotations(): Promise<ScanResult> {
 	const result: ScanResult = { scanned: 0, proposals: [], dropped: [] };
 	const info = await projectInfo();
 
-	await withSchematicPage(async () => {
-		const texts = await collectTexts();
-		const comps = await eda.sch_PrimitiveComponent.getAll();
-		const parts = (comps || []).filter((c: any) => c.componentType === 'part').map(toPartLite);
-		result.scanned = texts.length;
+	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+	let beforePcb: any;
+	try { beforePcb = await eda.dmt_Pcb.getCurrentPcbInfo(); } catch { beforePcb = undefined; }
 
-		for (const t of texts) {
-			const r = makeProposal(t.text, {
-				page: t.page, primitiveId: t.primitiveId, x: t.x, y: t.y, text: t.text,
-			}, parts);
-			if (r.proposal) result.proposals.push(r.proposal);
-			else result.dropped.push({ text: t.text.slice(0, 24), reason: r.dropped || '未命中' });
+	try {
+		for (const pg of pages) {
+			try {
+				const tab = await eda.dmt_EditorControl.openDocument(pg.uuid);
+				await eda.dmt_EditorControl.activateDocument(tab);
+				await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
+
+				const texts = await collectTexts();
+				const comps = await eda.sch_PrimitiveComponent.getAll();
+				const parts = (comps || []).filter((c: any) => c.componentType === 'part').map(toPartLite);
+				result.scanned += texts.length;
+
+				for (const t of texts) {
+					const r = makeProposal(t.text, {
+						page: t.page || pg.name,
+						primitiveId: t.primitiveId,
+						x: t.x,
+						y: t.y,
+						text: t.text,
+					}, parts);
+					if (r.proposal) result.proposals.push(r.proposal);
+					else result.dropped.push({ text: t.text.slice(0, 24), reason: r.dropped || '未命中' });
+				}
+			}
+			catch { /* 单页失败继续 */ }
 		}
-		return undefined;
-	});
+	}
+	finally {
+		if (beforePcb && beforePcb.uuid) {
+			try {
+				const back = await eda.dmt_EditorControl.openDocument(beforePcb.uuid);
+				await eda.dmt_EditorControl.activateDocument(back);
+			}
+			catch { /* ignore */ }
+		}
+	}
 
 	lastScan = result;
-	// 记录工程信息，供 apply 使用
 	(lastScan as any).project = info;
 	return result;
 }

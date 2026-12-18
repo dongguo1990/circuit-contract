@@ -216,6 +216,8 @@
 
       <div class="card">
         <div class="row"><span>PCB 几何</span><button class="act" id="btnGeo">读取几何…</button></div>
+        <div class="row"><span>原理图快照</span><button class="act" id="btnRefreshSnap">刷新快照…</button></div>
+        <div class="small">多页工程首次读取较慢（逐页打开）；之后的检查会复用 5 分钟内的快照。</div>
         <div class="row"><span>操作历史</span><button class="act" id="btnHistory">查看历史…</button></div>
         <div class="row"><span>诊断</span><button class="act" id="btnDiag">自检…</button></div>
         <div class="row"><span>关于</span><b>CircuitContract v<span id="aboutVer">—</span></b></div>
@@ -600,6 +602,14 @@
         await refresh();
       }
       catch (e) { toast('保存 LLM 配置失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnRefreshSnap').addEventListener('click', async () => {
+      try {
+        const r = await call('refreshSnapshot');
+        toast(r.msg || '已刷新快照');
+      }
+      catch (e) { toast('刷新快照失败：' + (e && e.message ? e.message : e)); }
     });
 
     $('btnGeo').addEventListener('click', async () => {
