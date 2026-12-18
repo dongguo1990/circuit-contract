@@ -75,6 +75,18 @@
 
   .tableWrap { max-height: calc(100vh - 300px); overflow: auto; border-top: 1px solid var(--line); }
   .tableWrap table thead th { position: sticky; top: 0; background: #1b1d21; z-index: 3; box-shadow: 0 1px 0 var(--line); }
+  /* 自定义下拉（替代原生 select 弹层：WebView 里原生弹层显示范围会闪/跳） */
+  .csel { position:relative; display:inline-block; }
+  .csel-native { display:none !important; }
+  .csel-btn { background:#2b2f35; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:4px 8px;
+              font-size:12px; font-family:inherit; cursor:pointer; text-align:left; white-space:nowrap; max-width:190px; overflow:hidden; text-overflow:ellipsis; }
+  .csel-btn:disabled { opacity:.5; cursor:default; }
+  .csel-btn::after { content:' ▾'; color:var(--dim); }
+  .csel-list { position:absolute; top:100%; left:0; margin-top:2px; z-index:150; min-width:100%; max-width:340px; max-height:280px;
+               overflow:auto; background:#2b2f35; border:1px solid #4a5565; border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,.55); padding:3px 0; }
+  .csel-opt { padding:4px 10px; font-size:12px; white-space:nowrap; cursor:pointer; }
+  .csel-opt:hover { background:#3a4a61; }
+  .csel-opt.sel { color:#7fc0ff; }
 </style>
 </head>
 <body>
@@ -407,6 +419,7 @@
       }
       footer.textContent = '工程：' + (state.project || '') + ' · ' + (state.generatedAt || '') + ' · 共 ' + (state.counts.total||0) + ' 条';
       lastRenderedSig = filterSig();
+      syncAllSelects();
     }
 
     function filterSig() {
@@ -851,7 +864,65 @@
       grip.addEventListener('dblclick', () => { if (cc) cc.resizeDockPanel(380).catch(() => {}); });
     })();
 
+
+    // ---------- 自定义下拉（不用原生 select 弹层）----------
+    function enhanceSelect(sel) {
+      if (sel.__csel) return;
+      sel.__csel = true;
+      const wrap = document.createElement('div');
+      wrap.className = 'csel';
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'csel-btn';
+      const list = document.createElement('div');
+      list.className = 'csel-list'; list.hidden = true;
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.appendChild(sel); wrap.appendChild(btn); wrap.appendChild(list);
+      sel.classList.add('csel-native');
+      const sync = () => {
+        const o = sel.options[sel.selectedIndex];
+        btn.textContent = o ? o.textContent : '';
+        btn.disabled = !!sel.disabled;
+      };
+      const build = () => {
+        list.innerHTML = '';
+        Array.prototype.forEach.call(sel.options, (o, idx) => {
+          const d = document.createElement('div');
+          d.className = 'csel-opt' + (idx === sel.selectedIndex ? ' sel' : '');
+          d.textContent = o.textContent;
+          d.addEventListener('click', ev => {
+            ev.stopPropagation();
+            if (sel.selectedIndex !== idx) {
+              sel.selectedIndex = idx;
+              sel.dispatchEvent(new Event('input', { bubbles: true }));
+              sel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            close(); sync();
+          });
+          list.appendChild(d);
+        });
+      };
+      const close = () => { list.hidden = true; wrap.classList.remove('open'); };
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!list.hidden) { close(); return; }
+        document.querySelectorAll('.csel-list').forEach(l => { if (l !== list) l.hidden = true; });
+        sync(); build(); list.hidden = false; wrap.classList.add('open');
+        const cur = list.querySelector('.sel');
+        if (cur) cur.scrollIntoView({ block: 'nearest' });
+      });
+      list.addEventListener('click', e => e.stopPropagation());
+      document.addEventListener('click', () => close());
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+      sel.__csync = sync;
+      sync();
+    }
+    function enhanceAllSelects() { document.querySelectorAll('select').forEach(enhanceSelect); }
+    function syncAllSelects() { document.querySelectorAll('select').forEach(s => { if (s.__csync) s.__csync(); }); }
+    enhanceAllSelects();
+    new MutationObserver(() => enhanceAllSelects()).observe(document.body, { childList: true, subtree: true });
+
     refresh();
+
   </script>
 </body>
 </html>
