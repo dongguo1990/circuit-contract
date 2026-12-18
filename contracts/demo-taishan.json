@@ -6,7 +6,7 @@
   },
   "locks": [
     {
-      "id": "L-mxsv4w07-1",
+      "id": "LK-0005",
       "type": "identity",
       "title": "U48 identity",
       "strength": "hard",
@@ -63,7 +63,7 @@
       }
     },
     {
-      "id": "L-mxsvccle-1",
+      "id": "LK-0001",
       "type": "envelope",
       "title": "PCB envelope",
       "strength": "hard",
@@ -108,7 +108,7 @@
       }
     },
     {
-      "id": "L-mxsvcdng-1",
+      "id": "LK-0002",
       "type": "mounting-hole",
       "title": "PCB mounting-hole",
       "strength": "hard",
@@ -299,7 +299,7 @@
       }
     },
     {
-      "id": "L-mxsvcey4-1",
+      "id": "LK-0003",
       "type": "stackup",
       "title": "PCB stackup",
       "strength": "hard",
@@ -342,7 +342,7 @@
       }
     },
     {
-      "id": "L-mxsvcg32-1",
+      "id": "LK-0004",
       "type": "trace-width",
       "title": "PCB trace-width",
       "strength": "hard",
@@ -385,7 +385,7 @@
       }
     },
     {
-      "id": "L-mxsvj33e-1",
+      "id": "LK-0006",
       "type": "length-match",
       "title": "DDR 等长组（DM1/DQ14）",
       "strength": "hard",
@@ -434,7 +434,7 @@
       }
     },
     {
-      "id": "L-mxsvjhdm-1",
+      "id": "LK-0007",
       "type": "safety-spacing",
       "title": "PCB safety-spacing",
       "strength": "hard",
@@ -475,7 +475,7 @@
       }
     },
     {
-      "id": "L-demo-mxsvpog7-6",
+      "id": "LK-0008",
       "type": "identity",
       "title": "C5 同一性（仅值）",
       "strength": "hard",
@@ -550,7 +550,7 @@
       }
     },
     {
-      "id": "L-demo-mxsvpog8-44",
+      "id": "LK-0009",
       "type": "presence",
       "title": "C4 必须存在",
       "strength": "hard",
@@ -603,7 +603,7 @@
       }
     },
     {
-      "id": "L-demo-mxsvpog8-483",
+      "id": "LK-0010",
       "type": "note",
       "title": "注记：布局与丝印保持现状",
       "strength": "advisory",
@@ -656,7 +656,7 @@
       }
     },
     {
-      "id": "L-demo-mxsvpog8-143",
+      "id": "LK-0011",
       "type": "relation",
       "title": "C5 == C4",
       "strength": "hard",
@@ -731,7 +731,7 @@
       }
     },
     {
-      "id": "L-demo-mxsvpog8-441",
+      "id": "LK-0012",
       "type": "length-budget",
       "title": "网络 VDD2H_DDR_S3 长度预算",
       "strength": "soft",
@@ -772,7 +772,7 @@
       }
     },
     {
-      "id": "L-demo-mxsvpog8-431",
+      "id": "LK-0013",
       "type": "impedance",
       "title": "PCB 特征阻抗（近似）",
       "strength": "soft",
@@ -815,7 +815,7 @@
       }
     },
     {
-      "id": "L-demo-mxsw3649-162",
+      "id": "LK-0014",
       "type": "topology",
       "title": "网络 VDD_CPU_BIG1_MEM_S0 拓扑",
       "strength": "hard",
@@ -910,7 +910,7 @@
       }
     },
     {
-      "id": "L-demo-mxsw364a-949",
+      "id": "LK-0015",
       "type": "membership",
       "title": "网络 VDD_CPU_BIG1_MEM_S0 成员",
       "strength": "hard",
@@ -1055,7 +1055,7 @@
       }
     },
     {
-      "id": "L-demo-mxsw364h-679",
+      "id": "LK-0016",
       "type": "decoupling",
       "title": "网络 VDD_CPU_BIG1_MEM_S0 去耦",
       "strength": "soft",
@@ -1096,7 +1096,7 @@
       }
     },
     {
-      "id": "L-demo-mxsw364n-532",
+      "id": "LK-0017",
       "type": "pin-assignment",
       "title": "C5 引脚归属",
       "strength": "hard",
@@ -1143,7 +1143,7 @@
       }
     },
     {
-      "id": "L-mxswsf5c-1",
+      "id": "LK-0018",
       "type": "placement",
       "title": "U48 位置",
       "strength": "hard",
@@ -1195,136 +1195,142 @@
     {
       "at": "2026-12-18T10:46:16.328Z",
       "action": "created",
-      "lockId": "L-mxsv4w07-1",
+      "lockId": "LK-0005",
       "by": "human",
       "note": "U48 identity"
     },
     {
       "at": "2026-12-18T10:52:04.418Z",
       "action": "created",
-      "lockId": "L-mxsvccle-1",
+      "lockId": "LK-0001",
       "by": "owner",
       "note": "PCB envelope：测试：envelope 不可变更"
     },
     {
       "at": "2026-12-18T10:52:05.788Z",
       "action": "created",
-      "lockId": "L-mxsvcdng-1",
+      "lockId": "LK-0002",
       "by": "owner",
       "note": "PCB mounting-hole：测试：mounting-hole 不可变更"
     },
     {
       "at": "2026-12-18T10:52:07.468Z",
       "action": "created",
-      "lockId": "L-mxsvcey4-1",
+      "lockId": "LK-0003",
       "by": "owner",
       "note": "PCB stackup：测试：stackup 不可变更"
     },
     {
       "at": "2026-12-18T10:52:08.942Z",
       "action": "created",
-      "lockId": "L-mxsvcg32-1",
+      "lockId": "LK-0004",
       "by": "owner",
       "note": "PCB trace-width：测试：trace-width 不可变更"
     },
     {
       "at": "2026-12-18T10:52:16.847Z",
       "action": "updated",
-      "lockId": "L-mxsv4w07-1",
+      "lockId": "LK-0005",
       "by": "human",
       "note": "面板编辑"
     },
     {
       "at": "2026-12-18T10:57:18.698Z",
       "action": "created",
-      "lockId": "L-mxsvj33e-1",
+      "lockId": "LK-0006",
       "by": "owner",
       "note": "PCB length-match：等长组测试：I2S0_SDI0/LCD1_BL_PWM15_M2"
     },
     {
       "at": "2026-12-18T10:57:37.211Z",
       "action": "created",
-      "lockId": "L-mxsvjhdm-1",
+      "lockId": "LK-0007",
       "by": "owner",
       "note": "PCB safety-spacing：安规间距测试：DRC 判定"
     },
     {
       "at": "2026-12-18T11:02:26.311Z",
       "action": "created",
-      "lockId": "L-demo-mxsvpog7-6",
+      "lockId": "LK-0008",
       "by": "human",
       "note": "identity(值)（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.312Z",
       "action": "created",
-      "lockId": "L-demo-mxsvpog8-44",
+      "lockId": "LK-0009",
       "by": "human",
       "note": "presence（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.312Z",
       "action": "created",
-      "lockId": "L-demo-mxsvpog8-483",
+      "lockId": "LK-0010",
       "by": "human",
       "note": "note（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.312Z",
       "action": "created",
-      "lockId": "L-demo-mxsvpog8-143",
+      "lockId": "LK-0011",
       "by": "human",
       "note": "relation（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.312Z",
       "action": "created",
-      "lockId": "L-demo-mxsvpog8-441",
+      "lockId": "LK-0012",
       "by": "human",
       "note": "length-budget（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.313Z",
       "action": "created",
-      "lockId": "L-demo-mxsvpog8-431",
+      "lockId": "LK-0013",
       "by": "human",
       "note": "impedance（演示集）"
     },
     {
       "at": "2026-12-18T11:12:55.738Z",
       "action": "created",
-      "lockId": "L-demo-mxsw3649-162",
+      "lockId": "LK-0014",
       "by": "human",
       "note": "topology（演示集）"
     },
     {
       "at": "2026-12-18T11:12:55.738Z",
       "action": "created",
-      "lockId": "L-demo-mxsw364a-949",
+      "lockId": "LK-0015",
       "by": "human",
       "note": "membership（演示集）"
     },
     {
       "at": "2026-12-18T11:12:55.745Z",
       "action": "created",
-      "lockId": "L-demo-mxsw364h-679",
+      "lockId": "LK-0016",
       "by": "human",
       "note": "decoupling（演示集）"
     },
     {
       "at": "2026-12-18T11:12:55.751Z",
       "action": "created",
-      "lockId": "L-demo-mxsw364n-532",
+      "lockId": "LK-0017",
       "by": "human",
       "note": "pin-assignment（演示集）"
     },
     {
       "at": "2026-12-18T11:32:34.262Z",
       "action": "created",
-      "lockId": "L-mxswsf5c-1",
+      "lockId": "LK-0018",
       "by": "owner",
       "note": "placement ×1"
+    },
+    {
+      "at": "2026-12-18T12:30:09.815Z",
+      "action": "renumbered",
+      "by": "system",
+      "note": "自动把旧 ID 迁移为 LK-xxxx（18 条）"
     }
   ],
-  "updatedAt": "2026-12-18T11:32:34.262Z"
+  "updatedAt": "2026-12-18T12:30:09.815Z"
 }
