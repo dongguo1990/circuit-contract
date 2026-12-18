@@ -294,6 +294,8 @@
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
     }
+    function toast(msg) { setStatus(String(msg == null ? '' : msg)); }
+    window.onerror = function (msg) { try { setStatus('脚本错误：' + msg); } catch (e) {} };
 
     async function call(fn, ...args) {
       if (!cc || typeof cc[fn] !== 'function') throw new Error('直连不可用：请重启客户端或用菜单操作');
@@ -649,8 +651,10 @@
 
     $('btnMine').addEventListener('click', async () => {
       const cancelBtn = $('btnMineCancel');
+      const mineBtn = $('btnMine');
       try {
         if (cancelBtn) cancelBtn.style.display = '';
+        if (mineBtn) mineBtn.disabled = true;
         toast('正在扫描注记…可点「停止扫描」中止');
         const res = await call('scanAnnotations');
         const list = (res && res.proposals) || [];
@@ -671,7 +675,7 @@
         });
       }
       catch (e) { toast('考古失败：' + (e && e.message ? e.message : e)); }
-      finally { if (cancelBtn) cancelBtn.style.display = 'none'; }
+      finally { if (cancelBtn) cancelBtn.style.display = 'none'; if (mineBtn) mineBtn.disabled = false; }
     });
 
     $('btnSaveLlm').addEventListener('click', async () => {
@@ -826,7 +830,6 @@
     })();
 
     refresh();
-    setInterval(() => refresh(true), 5000);
   </script>
 </body>
 </html>

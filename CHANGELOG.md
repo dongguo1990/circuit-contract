@@ -13,6 +13,15 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.13.6 · 修复 toast 未定义导致考古点击无反应 + 去掉轮询（下拉闪烁）（2026-12-18）
+
+- **根因**：面板脚本从始至终**没有定义 `toast()`**（只定义了 setStatus）。点「契约考古…」时第一句 `toast('正在扫描注记…')` 抛 ReferenceError
+  → 跳到 catch（catch 里又调 toast 再抛）→ finally 把「停止扫描」按钮隐藏。所以看起来"无动作、停止按钮消失"
+- 新增 `function toast(msg){ setStatus(msg); }` + `window.onerror` 把脚本错误显示到状态栏
+- **彻底去掉 5 秒 `setInterval(refresh)`**（busy 守卫在该 webview 里仍会打断下拉）：改为手动「刷新」，操作后仍自动 refresh
+- 扫描期间禁用「契约考古…」按钮防重复触发
+- **自测**：Node 语法检查 + 无头 Edge 加载真实面板 HTML（__cc 用真实 getPanelState 快照 stub）：
+  点击后 `scanCalls=1`、toast 显示「正在扫描注记…」、取消按钮可见，600ms 后提示「没有扫描到可用的注记提案」、按钮恢复、`errors=[]`
 ## v0.13.5 · 修复 panel-undefined.html（CC_VERSION 求值顺序）（2026-12-18）
 
 - v0.13.4 的 `const PANEL_HTML = '/iframe/panel-' + CC_VERSION + '.html'` 在模块顶部立即求值，而 CC_VERSION 在后面才声明 → 得到 `undefined`
