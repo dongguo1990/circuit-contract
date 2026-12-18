@@ -87,7 +87,7 @@ def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
         return _eval_length_match(lock, snapshot)
     if lock.type == "impedance":
         return _eval_impedance(lock, snapshot)
-    if lock.type in ("envelope", "mounting-hole", "trace-width", "stackup", "safety-spacing", "placement"):
+    if lock.type in ("envelope", "mounting-hole", "trace-width", "stackup", "safety-spacing", "placement", "diff-pair", "geometry-budget", "drc-baseline"):
         return _eval_geometry(lock, snapshot)
 
     res = A.resolve(lock.anchor, snapshot)
@@ -572,6 +572,46 @@ def _eval_geometry(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
 
         return EvalResult(lock.id, lock.type, lock.strength, PASS,
                           f"安装孔 {got_count} 个（孔径 {diams}，孔位一致）", "PCB")
+
+    if lock.type == "diff-pair":
+        lens = pcb.get("netLengths") or {}
+        members = exp.get("members") or []
+        if len(members) < 2:
+            return EvalResult(lock.id, lock.type, lock.strength, SKIP, "expect.members 需要 2 个网络")
+        missing = [n for n in members if n not in lens]
+        if missing:
+            return EvalResult(lock.id, lock.type, lock.strength, UNRESOLVED, f"网络没有走线长度：{', '.join(missing)}")
+        skew = abs(float(lens[members[0]]) - float(lens[members[1]]))
+        max_skew = float(exp.get("maxSkewMil", 50) or 50)
+        if skew > max_skew + 1e-6:
+            return _fail_or_warn(lock, f"{members[0]} vs {members[1]} 偏斜 {skew:.1f} mil > {max_skew} mil", {"skewMil": skew})
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          f"差分对偏斜 {skew:.1f} mil ≤ {max_skew} mil", "+".join(members))
+
+    if lock.type == "geometry-budget":
+        bad: list[str] = []
+        via_count = int((pcb.get("counts") or {}).get("vias", 0) or 0)
+        if exp.get("maxViaCount") is not None and via_count > int(exp["maxViaCount"]):
+            bad.append(f"过孔 {via_count} > 上限 {exp['maxViaCount']}")
+        lens = pcb.get("netLengths") or {}
+        max_len = max([float(v) for v in lens.values()] or [0.0])
+        if exp.get("maxLengthMil") is not None and max_len > float(exp["maxLengthMil"]) + 1e-6:
+            bad.append(f"最长网络 {max_len:.0f} mil > 上限 {exp['maxLengthMil']}")
+        if bad:
+            return _fail_or_warn(lock, "；".join(bad), pcb.get("counts") or {})
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          f"过孔 {via_count} 个，最长网络 {max_len:.0f} mil（在预算内）", "PCB")
+
+    if lock.type == "drc-baseline":
+        drc = pcb.get("drc") or {}
+        if not drc:
+            return EvalResult(lock.id, lock.type, lock.strength, SKIP, "没有 DRC 结果")
+        total = int(drc.get("totalCount", 0) or 0)
+        max_new = int(exp.get("maxNewViolations", 0) or 0)
+        if total > max_new:
+            return _fail_or_warn(lock, f"DRC 违规 {total} 条 > 允许新增 {max_new}", drc)
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          f"DRC 违规 {total} 条 ≤ 允许 {max_new}", "PCB")
 
     if lock.type == "stackup":
         st = pcb.get("stackup") or {}

@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.12.4';
+const CC_VERSION = '0.12.5';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -395,8 +395,8 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		if (!doc.locks.length) return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: '没有契约可检查' };
 
 		const snapshot: any = await readSnapshotAll();
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance'].includes(l.type))) {
-			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing') });
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline'].includes(l.type))) {
+			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
 		const rows = await evalRows(doc, snapshot);
 		const summary = {
@@ -1748,6 +1748,8 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 	const comps: any[] = (await eda.pcb_PrimitiveComponent.getAll()) || [];
 	const lines: any[] = (await eda.pcb_PrimitiveLine.getAll()) || [];
 	const pads: any[] = (await eda.pcb_PrimitivePad.getAll()) || [];
+	let vias: any[] = [];
+	try { vias = (await eda.pcb_PrimitiveVia.getAll()) || []; } catch { vias = []; }
 	const fills: any[] = (await eda.pcb_PrimitiveFill.getAll()) || [];
 
 	const positions: Record<string, { x: number, y: number, rot: number }> = {};
@@ -1916,7 +1918,7 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 		drc,
 		impedance,
 		mountingHoles: { count: mountingPadsAll.length, diameters: mounting, holes: mountingPadsAll },
-		counts: { components: comps.length, lines: lines.length, pads: pads.length, holes: holes.length },
+		counts: { components: comps.length, lines: lines.length, pads: pads.length, holes: holes.length, vias: vias.length },
 		readAt: fmtTime(nowIso()),
 	};
 }
@@ -2216,7 +2218,54 @@ export async function createDemoSet(reasonPrefix = '演示：'): Promise<{ creat
 		}
 		else out.skipped.push('length-budget');
 
-		// impedance（用当前估算值）
+		// diff-pair（同前缀的相邻两个网络）
+		if (!has('diff-pair')) {
+			const lens: Record<string, number> = (geo && geo.netLengths) || {};
+			const ddr = Object.keys(lens).filter(n => /^DDR_CH0_D/.test(n)).sort((a, b) => Math.abs(lens[a] - lens[b]) - Math.abs(lens[b] - lens[0]) || 0);
+			const pair = (() => {
+				const names = Object.keys(lens).filter(n => /DD|DQ|DM/.test(n)).sort((a, b) => lens[a] - lens[b]);
+				for (let i = 1; i < names.length; i++) {
+					if (names[i - 1].split('_').slice(0, -1).join('_') === names[i].split('_').slice(0, -1).join('_')) return [names[i - 1], names[i]];
+				}
+				return names.slice(0, 2);
+			})();
+			if (pair.length === 2) {
+				const skew = Math.abs(Number(lens[pair[0]] || 0) - Number(lens[pair[1]] || 0));
+				const expect = { members: pair, maxSkewMil: Math.ceil(skew * 1.2) + 10 };
+				const anchor = { humanRef: pair[0], fingerprint: { kind: 'net', name: pair[0] } as any };
+				push({
+					id: mkId(), type: 'diff-pair', title: `差分对 ${pair.join('/')}`, strength: 'hard',
+					anchor, expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}${pair.join(' / ')} 偏斜不超过 ${expect.maxSkewMil} mil`, role: currentAccess().role } as any,
+					subject: { kind: 'net', members: [{ ref: pair[0], anchor, expect }] },
+				}, 'diff-pair');
+			}
+			else out.errors.push('没有可配对的网络，跳过 diff-pair');
+		}
+		else out.skipped.push('diff-pair');
+
+		// geometry-budget（过孔数 / 最长网络）
+		if (!has('geometry-budget')) {
+			const lens: Record<string, number> = (geo && geo.netLengths) || {};
+			const maxLen = Object.values(lens).reduce((m: number, v: any) => Math.max(m, Number(v) || 0), 0);
+			const viaCount = Number(geo?.counts?.vias ?? 0);
+			const expect = { maxViaCount: viaCount + Math.max(10, Math.ceil(viaCount * 0.1)), maxLengthMil: Math.ceil(maxLen * 1.2) };
+			const anchor = { humanRef: 'PCB', fingerprint: { kind: 'board', name: (geo && geo.project) || 'PCB' } as any };
+			push({
+				id: mkId(), type: 'geometry-budget', title: 'PCB 几何预算', strength: 'soft',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}过孔 ≤ ${expect.maxViaCount}、最长网络 ≤ ${expect.maxLengthMil} mil`, role: currentAccess().role } as any,
+				subject: { kind: 'board', members: [{ ref: 'PCB', anchor, expect }] },
+			}, 'geometry-budget');
+		}
+		else out.skipped.push('geometry-budget');
+
+		// drc-baseline（当前 DRC 违规数为基线）
+		if (!has('drc-baseline')) {
+			out.skipped.push('drc-baseline（需要 DRC 数据，请用菜单/面板按需创建）');
+		}
+
+		// impedance（当前估算值）
 		if (!has('impedance')) {
 			if (geo && geo.impedance) {
 				const expect = { ohm: geo.impedance.ohm, tolerance: 0.15 };
@@ -2356,7 +2405,7 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 			catch { preNets = []; }
 		}
 
-		const geo = await readPcbGeometryAndReturn({ drc: type === 'safety-spacing' });
+		const geo = await readPcbGeometryAndReturn({ drc: type === 'safety-spacing' || type === 'drc-baseline' });
 		if (!geo) return { ok: false, msg: '工程里没有 PCB' };
 
 		let expect: any = null;
@@ -2436,6 +2485,28 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 			if (!geo.impedance) return { ok: false, msg: '缺少叠层/线宽数据，无法创建阻抗契约' };
 			expect = { ohm: geo.impedance.ohm, tolerance: 0.15 };
 		}
+		if (type === 'diff-pair') {
+			const lens: Record<string, number> = geo.netLengths || {};
+			const names = Object.keys(lens).sort((a, b) => lens[a] - lens[b]);
+			let pair: string[] = [];
+			for (let i = 1; i < names.length; i++) {
+				const pa = names[i - 1].split('_').slice(0, -1).join('_');
+				const pb = names[i].split('_').slice(0, -1).join('_');
+				if (pa && pa === pb) { pair = [names[i - 1], names[i]]; break; }
+			}
+			if (pair.length !== 2) return { ok: false, msg: '没有找到可配对的网络（需要两条同前缀网络）' };
+			const skew = Math.abs(lens[pair[0]] - lens[pair[1]]);
+			expect = { members: pair, maxSkewMil: Math.ceil(skew * 1.2) + 10 };
+		}
+		if (type === 'geometry-budget') {
+			const lens: Record<string, number> = geo.netLengths || {};
+			const maxLen = Object.values(lens).reduce((m: number, v: any) => Math.max(m, Number(v) || 0), 0);
+			const viaCount = Number(geo.counts?.vias ?? 0);
+			expect = { maxViaCount: viaCount + Math.max(10, Math.ceil(viaCount * 0.1)), maxLengthMil: Math.ceil(maxLen * 1.2) };
+		}
+		if (type === 'drc-baseline') {
+			expect = { maxNewViolations: Number(geo.drc?.totalCount ?? 0) };
+		}
 
 		if (!expect) return { ok: false, msg: `当前 PCB 没有可用于 ${type} 的几何数据` };
 
@@ -2478,6 +2549,52 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 		const target = members.map(m => m.ref).filter(Boolean).join('+');
 		const base = { lockId: lock.id, type: lock.type, target, strength: lock.strength };
 		const kindOf = (members[0]?.anchor?.fingerprint as any)?.kind;
+
+		if (lock.type === 'diff-pair') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const lens = geo.netLengths || {};
+			const exp: any = lock.expect || {};
+			const members: string[] = exp.members || [];
+			if (members.length < 2) { rows.push({ ...base, status: 'SKIP', detail: 'expect.members 需要 2 个网络' }); continue; }
+			const missing = members.filter(n => lens[n] === undefined || lens[n] === null);
+			if (missing.length) { rows.push({ ...base, status: 'UNRESOLVED', detail: `网络没有走线长度：${missing.join(', ')}` }); continue; }
+			const skew = Math.abs(Number(lens[members[0]]) - Number(lens[members[1]]));
+			const maxSkew = Number(exp.maxSkewMil ?? 50);
+			rows.push(skew > maxSkew
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `${members[0]} vs ${members[1]} 偏斜 ${skew.toFixed(1)} mil > ${maxSkew} mil` }
+				: { ...base, status: 'PASS', detail: `差分对偏斜 ${skew.toFixed(1)} mil ≤ ${maxSkew} mil` });
+			continue;
+		}
+
+		if (lock.type === 'geometry-budget') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const exp: any = lock.expect || {};
+			const bad: string[] = [];
+			const viaCount = Number(geo.counts?.vias ?? 0);
+			if (exp.maxViaCount != null && viaCount > Number(exp.maxViaCount)) bad.push(`过孔 ${viaCount} > 上限 ${exp.maxViaCount}`);
+			const lens: Record<string, number> = geo.netLengths || {};
+			const maxLen = Object.values(lens).reduce((m: number, v: any) => Math.max(m, Number(v) || 0), 0);
+			if (exp.maxLengthMil != null && maxLen > Number(exp.maxLengthMil)) bad.push(`最长网络 ${maxLen.toFixed(0)} mil > 上限 ${exp.maxLengthMil}`);
+			rows.push(bad.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
+				: { ...base, status: 'PASS', detail: `过孔 ${viaCount} 个，最长网络 ${maxLen.toFixed(0)} mil（在预算内）` });
+			continue;
+		}
+
+		if (lock.type === 'drc-baseline') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			if (!geo.drc) { rows.push({ ...base, status: 'SKIP', detail: '没有 DRC 结果' }); continue; }
+			const exp: any = lock.expect || {};
+			const maxNew = Number(exp.maxNewViolations ?? 0);
+			const total = Number(geo.drc.totalCount ?? 0);
+			rows.push(total > maxNew
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `DRC 违规 ${total} 条 > 允许新增 ${maxNew}` }
+				: { ...base, status: 'PASS', detail: `DRC 违规 ${total} 条 ≤ 允许 ${maxNew}` });
+			continue;
+		}
 
 		if (lock.type === 'stackup') {
 			const geo = snapshot.pcb;
@@ -2900,8 +3017,8 @@ export async function checkContract(): Promise<void> {
 		}
 
 		const snapshot: any = await readSnapshotAll();
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance'].includes(l.type))) {
-			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing') });
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline'].includes(l.type))) {
+			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
 		const rows = await evalRows(doc, snapshot);
 

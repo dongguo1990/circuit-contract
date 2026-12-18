@@ -113,6 +113,9 @@
           <option value="safety-spacing">安规间距 safety-spacing</option>
           <option value="length-match">等长组 length-match</option>
           <option value="impedance">特征阻抗 impedance</option>
+          <option value="diff-pair">差分对 diff-pair</option>
+          <option value="geometry-budget">几何预算 geometry-budget</option>
+          <option value="drc-baseline">DRC 基线 drc-baseline</option>
           <option value="note">注记 note</option>
         </select>
         <select id="newStrength">
@@ -533,7 +536,7 @@
         expr: $('newExpr').value,
       };
       try {
-        const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'placement'];
+        const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'placement', 'diff-pair', 'geometry-budget', 'drc-baseline'];
         const netTypes = ['membership', 'topology', 'decoupling', 'pin-assignment'];
         const r = geoTypes.includes(opts.type)
           ? await call('createGeometryContract', opts.type, opts.reason)
