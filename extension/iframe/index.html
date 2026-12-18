@@ -73,9 +73,8 @@
   .same { color: var(--ok); }
   #modal.wide { width: min(560px, 92vw); }
 
-  table thead th { position: sticky; top: -12px; background: #1b1d21; z-index: 3; box-shadow: 0 1px 0 var(--line); }
-  table thead { position: sticky; top: 0; }
-  main { scroll-padding-top: 36px; }
+  .tableWrap { max-height: calc(100vh - 300px); overflow: auto; border-top: 1px solid var(--line); }
+  .tableWrap table thead th { position: sticky; top: 0; background: #1b1d21; z-index: 3; box-shadow: 0 1px 0 var(--line); }
 </style>
 </head>
 <body>
@@ -167,10 +166,12 @@
         <button class="act" id="btnClearFilters">清空筛选</button>
       </div>
       <p class="small" id="status">就绪</p>
+      <div class="tableWrap">
       <table>
         <thead><tr><th>ID</th><th>类型</th><th>分类</th><th>对象</th><th>强度</th><th>来源</th><th>理由</th><th></th></tr></thead>
         <tbody id="lockRows"><tr><td colspan="8" class="empty">正在读取…</td></tr></tbody>
       </table>
+      </div>
     </section>
 
     <section id="review">
@@ -179,10 +180,12 @@
         <span class="small" id="checkAt"></span>
       </div>
       <div id="checkSummary" class="small"></div>
+      <div class="tableWrap">
       <table>
         <thead><tr><th>状态</th><th>契约</th><th>对象</th><th>说明</th><th></th></tr></thead>
         <tbody id="checkRows"><tr><td colspan="5" class="empty">点「运行检查」开始</td></tr></tbody>
       </table>
+      </div>
     </section>
 
     <section id="settings">

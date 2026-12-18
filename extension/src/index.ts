@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.12.3';
+const CC_VERSION = '0.12.4';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -778,13 +778,29 @@ async function saveDoc(doc: ContractDoc): Promise<boolean> {
 }
 
 /** 先读扩展配置；读不到再读文档目录镜像（跨版本/重装可恢复）。 */
+function migrateLegacyIds(doc: ContractDoc): boolean {
+	if (!doc.locks.some(l => !/^LK-\d{4,}$/.test(String(l.id || '')))) return false;
+	const ordered = [...doc.locks].sort((a, b) => String(a.provenance?.at ?? '').localeCompare(String(b.provenance?.at ?? '')));
+	const map: Record<string, string> = {};
+	ordered.forEach((l, i) => { map[l.id] = 'LK-' + String(i + 1).padStart(4, '0'); });
+	for (const l of doc.locks) l.id = map[l.id] || l.id;
+	for (const h of (doc.history || [])) if (h.lockId && map[h.lockId]) h.lockId = map[h.lockId];
+	appendHistory(doc, { action: 'renumbered', by: 'system', note: `自动把旧 ID 迁移为 LK-xxxx（${doc.locks.length} 条）` });
+	doc.updatedAt = nowIso();
+	return true;
+}
+
 async function loadDocAsync(uuid: string, name: string): Promise<ContractDoc> {
 	const live = loadDoc(uuid, name);
-	if (live.locks.length) return live;
+	if (live.locks.length) {
+		if (migrateLegacyIds(live)) void saveDoc(live).catch(() => undefined);
+		return live;
+	}
 
 	const inProject = await loadProjectFile(uuid, name);
 	if (inProject) {
 		void eda.sys_Storage.setExtensionUserConfig(storageKey(uuid), inProject).catch(() => undefined);
+		if (migrateLegacyIds(inProject)) void saveDoc(inProject).catch(() => undefined);
 		return inProject;
 	}
 
@@ -792,8 +808,10 @@ async function loadDocAsync(uuid: string, name: string): Promise<ContractDoc> {
 	if (mirror) {
 		// 顺手回写配置，下次更快
 		void eda.sys_Storage.setExtensionUserConfig(storageKey(uuid), mirror).catch(() => undefined);
+		if (migrateLegacyIds(mirror)) void saveDoc(mirror).catch(() => undefined);
 		return mirror;
 	}
+	if (migrateLegacyIds(live)) void saveDoc(live).catch(() => undefined);
 	return live;
 }
 
