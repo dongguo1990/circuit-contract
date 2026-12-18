@@ -98,6 +98,7 @@
           <option value="identity">同一性 identity</option>
           <option value="presence">存在性 presence</option>
           <option value="relation">关联性 relation</option>
+          <option value="placement">空间锚定 placement</option>
           <option value="envelope">外形包络 envelope</option>
           <option value="mounting-hole">安装孔 mounting-hole</option>
           <option value="trace-width">走线宽度 trace-width</option>
@@ -119,6 +120,7 @@
         <input type="text" id="newReason" placeholder="理由（可空）" style="flex:1;min-width:120px" />
         <button class="act primary" id="btnAdd">新增自选中 <span id="selCount">0</span></button>
         <button class="act" id="btnMine">契约考古…</button>
+        <button class="act" id="btnSelectLocked">高亮已锁定</button>
         <button class="act" id="btnRefresh">刷新</button>
       </div>
       <div class="toolbar" id="newExprRow">
@@ -504,7 +506,7 @@
         expr: $('newExpr').value,
       };
       try {
-        const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance'];
+        const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'placement'];
         const netTypes = ['membership', 'topology', 'decoupling', 'pin-assignment'];
         const r = geoTypes.includes(opts.type)
           ? await call('createGeometryContract', opts.type, opts.reason)
@@ -572,6 +574,14 @@
         setStatus(r.msg);
       }
       catch (err) { setStatus('定位失败：' + (err && err.message ? err.message : err)); }
+    });
+
+    $('btnSelectLocked').addEventListener('click', async () => {
+      try {
+        const r = await call('selectLockedObjects');
+        toast(r.msg);
+      }
+      catch (e) { toast('高亮失败：' + (e && e.message ? e.message : e)); }
     });
 
     $('btnMine').addEventListener('click', async () => {

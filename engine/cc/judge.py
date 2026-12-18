@@ -87,7 +87,7 @@ def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
         return _eval_length_match(lock, snapshot)
     if lock.type == "impedance":
         return _eval_impedance(lock, snapshot)
-    if lock.type in ("envelope", "mounting-hole", "trace-width", "stackup", "safety-spacing"):
+    if lock.type in ("envelope", "mounting-hole", "trace-width", "stackup", "safety-spacing", "placement"):
         return _eval_geometry(lock, snapshot)
 
     res = A.resolve(lock.anchor, snapshot)
@@ -495,6 +495,27 @@ def _eval_geometry(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
         return EvalResult(lock.id, lock.type, lock.strength, SKIP, "没有 PCB 几何数据（需先读取 PCB）")
 
     exp = lock.expect or {}
+
+    if lock.type == "placement":
+        pos_map = pcb.get("positions") or {}
+        ref = lock.anchor.human_ref or ""
+        pos = pos_map.get(ref)
+        if not pos:
+            return EvalResult(lock.id, lock.type, lock.strength, UNRESOLVED, f"PCB 上找不到 {ref}")
+        tol = float(exp.get("tolMm", exp.get("toleranceMm", 0.5)) or 0.5)
+        bad: list[str] = []
+        if exp.get("x") is not None and abs(float(pos.get("x", 0)) - float(exp["x"])) > tol:
+            bad.append(f"X {exp['x']} → {pos.get('x')} mm")
+        if exp.get("y") is not None and abs(float(pos.get("y", 0)) - float(exp["y"])) > tol:
+            bad.append(f"Y {exp['y']} → {pos.get('y')} mm")
+        if exp.get("rotation") is not None and pos.get("rot") is not None:
+            d = abs((float(pos.get("rot", 0)) - float(exp["rotation"]) + 360) % 360)
+            if min(d, 360 - d) > 1.0:
+                bad.append(f"旋转 {exp['rotation']} → {pos.get('rot')}")
+        if bad:
+            return _fail_or_warn(lock, "；".join(bad), {"position": pos})
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          f"{ref} 位置 ({pos.get('x')}, {pos.get('y')}) mm 未移动（容差 {tol}mm）", ref)
 
     if lock.type == "envelope":
         bbox = pcb.get("bbox") or {}

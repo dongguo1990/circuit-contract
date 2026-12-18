@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.11.6';
+const CC_VERSION = '0.12.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -1681,6 +1681,15 @@ function evalRelationExpr(expr: string, parts: PartRec[]): { status: 'PASS' | 'F
 // ---------------------------------------------------------------------------
 const MIL2MM = 0.0254;
 
+/** 从快照缓存按位号取器件型号（placement 锚点用）。 */
+function readPartsOfSnapshot(ref: string): string {
+	try {
+		const hit = snapshotCache.parts.find(p => p.designator === ref);
+		return hit ? hit.device : '';
+	}
+	catch { return ''; }
+}
+
 async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 	const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
 	if (!pcbs.length) return null;
@@ -1693,6 +1702,16 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 	const lines: any[] = (await eda.pcb_PrimitiveLine.getAll()) || [];
 	const pads: any[] = (await eda.pcb_PrimitivePad.getAll()) || [];
 	const fills: any[] = (await eda.pcb_PrimitiveFill.getAll()) || [];
+
+	const positions: Record<string, { x: number, y: number, rot: number }> = {};
+	for (const c of comps) {
+		if (!c.designator) continue;
+		positions[c.designator] = {
+			x: Math.round(Number(c.x) * MIL2MM * 100) / 100,
+			y: Math.round(Number(c.y) * MIL2MM * 100) / 100,
+			rot: Number(c.rotation) || 0,
+		};
+	}
 
 	const xs: number[] = [];
 	const ys: number[] = [];
@@ -1845,6 +1864,7 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 		bbox,
 		traceWidth: widths.length ? { min: Math.min(...widths), max: Math.max(...widths) } : null,
 		netLengths,
+		positions,
 		stackup,
 		drc,
 		impedance,
@@ -2175,6 +2195,53 @@ export async function createDemoSet(reasonPrefix = '演示：'): Promise<{ creat
 	}
 }
 
+/** 在当前画布上选中所有被契约锁定的对象（"锁定标记"的可视化：选中+缩放）。 */
+export async function selectLockedObjects(): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const refs = [...new Set(doc.locks.flatMap(l => subjectMembers(l).map(m => m.ref)).filter(r => r && r !== 'PCB'))];
+		if (!refs.length) return { ok: false, msg: '没有可定位的已锁定对象' };
+
+		// 原理图优先
+		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+		let ids: string[] = [];
+		for (const pg of pages) {
+			try {
+				const tab = await eda.dmt_EditorControl.openDocument(pg.uuid);
+				await eda.dmt_EditorControl.activateDocument(tab);
+				await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
+				const comps = await eda.sch_PrimitiveComponent.getAll();
+				const hit = (comps || []).filter((c: any) => refs.includes(c.designator)).map((c: any) => c.primitiveId).filter(Boolean);
+				if (hit.length) { ids = hit; break; }
+			}
+			catch { /* next */ }
+		}
+		if (!ids.length) {
+			// PCB
+			const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+			const tab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+			await eda.dmt_EditorControl.activateDocument(tab);
+			await eda.dmt_EditorControl.waitForDocumentReady(tab, 5000);
+			const comps = await eda.pcb_PrimitiveComponent.getAll();
+			ids = (comps || []).filter((c: any) => refs.includes(c.designator)).map((c: any) => c.primitiveId).filter(Boolean);
+			if (ids.length) {
+				await eda.pcb_SelectControl.doSelectPrimitives(ids);
+				try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
+				return { ok: true, msg: `已在 PCB 选中 ${ids.length} 个被锁定器件` };
+			}
+			return { ok: false, msg: '画布上没有找到被锁定的器件' };
+		}
+
+		await eda.sch_SelectControl.doSelectPrimitives(ids);
+		try { await (eda.dmt_EditorControl as any).zoomToSelectedPrimitives?.(); } catch { /* 可选 */ }
+		return { ok: true, msg: `已在原理图选中 ${ids.length} 个被锁定器件` };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `选中失败：${e?.message ?? e}` };
+	}
+}
+
 export async function getPcbGeometry(withDrc?: boolean): Promise<any> {
 	try {
 		return { ok: true, geometry: await readPcbGeometryAndReturn({ drc: !!withDrc }) };
@@ -2250,6 +2317,38 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 			}
 			expect = { nets: preNets, toleranceMm: 5 };
 		}
+		if (type === 'placement') {
+			let refs: string[] = [];
+			try {
+				const sel = (await eda.pcb_SelectControl.getAllSelectedPrimitives()) || [];
+				const ids = new Set(sel.map((s: any) => s.getState_PrimitiveId?.()).filter(Boolean));
+				const comps = (await eda.pcb_PrimitiveComponent.getAll()) || [];
+				refs = comps.filter(c => ids.has(c.primitiveId) && c.designator).map(c => c.designator);
+			}
+			catch { refs = []; }
+			if (!refs.length) return { ok: false, msg: '空间锚定需要先在 PCB 里选中器件' };
+			const out: Lock[] = [];
+			for (const ref of refs) {
+				const pos = (geo.positions || {})[ref];
+				if (!pos) continue;
+				const expect = { x: pos.x, y: pos.y, rotation: pos.rot, tolMm: 0.5 };
+				const anchor = { humanRef: ref, fingerprint: { kind: 'part', device: (readPartsOfSnapshot(ref)) || '' } as any };
+				out.push({
+					id: `L-${Date.now().toString(36)}-${out.length + 1}`, type: 'placement', title: `${ref} 位置`, strength: 'hard',
+					anchor, expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: (reason || '').trim() || `位置锁定 (${pos.x}, ${pos.y}) mm`, role: currentAccess().role } as any,
+					subject: { kind: 'part', members: [{ ref, anchor, expect }] },
+				});
+			}
+			if (!out.length) return { ok: false, msg: '找不到选中器件的位置数据' };
+			const info = await projectInfo();
+			const doc = await loadDocAsync(info.uuid, info.name);
+			for (const l of out) doc.locks.push(l);
+			appendHistory(doc, { action: 'created', lockId: out[0].id, by: currentAccess().role, note: `placement ×${out.length}` });
+			const ok = await saveDoc(doc);
+			return { ok, msg: ok ? `已创建 ${out.length} 条空间锚定契约` : '保存失败' };
+		}
+
 		if (type === 'impedance') {
 			if (!geo.impedance) return { ok: false, msg: '缺少叠层/线宽数据，无法创建阻抗契约' };
 			expect = { ohm: geo.impedance.ohm, tolerance: 0.15 };
@@ -2376,6 +2475,25 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			rows.push(bad.length
 				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
 				: { ...base, status: 'PASS', detail: `网络 ${net} 长度 ${got} mil 在预算内` });
+			continue;
+		}
+
+		if (lock.type === 'placement') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const pos = (geo.positions || {})[lock.anchor.humanRef || ''];
+			if (!pos) { rows.push({ ...base, status: 'UNRESOLVED', detail: `PCB 上找不到 ${lock.anchor.humanRef}` }); continue; }
+			const exp: any = lock.expect || {};
+			const tol = Number(exp.tolMm ?? exp.toleranceMm ?? 0.5);
+			const bad: string[] = [];
+			if (exp.x != null && Math.abs(Number(pos.x) - Number(exp.x)) > tol) bad.push(`X ${exp.x} → ${pos.x} mm`);
+			if (exp.y != null && Math.abs(Number(pos.y) - Number(exp.y)) > tol) bad.push(`Y ${exp.y} → ${pos.y} mm`);
+			if (exp.rotation != null && Math.abs((Number(pos.rot) - Number(exp.rotation) + 360) % 360) > 1 && Math.abs((Number(exp.rotation) - Number(pos.rot) + 360) % 360) > 1) {
+				bad.push(`旋转 ${exp.rotation} → ${pos.rot}`);
+			}
+			rows.push(bad.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
+				: { ...base, status: 'PASS', detail: `${lock.anchor.humanRef} 位置 (${pos.x}, ${pos.y}) mm 未移动（容差 ${tol}mm）` });
 			continue;
 		}
 
@@ -3236,6 +3354,7 @@ export async function selftest(designator?: string): Promise<any> {
 	refreshSnapshot,
 	createDemoSet,
 	createNetContract,
+	selectLockedObjects,
 	getPcbGeometry,
 	createGeometryContract,
 	runCheck,
