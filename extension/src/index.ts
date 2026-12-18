@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.11.4';
+const CC_VERSION = '0.11.5';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -857,7 +857,9 @@ async function readSnapshotAll(): Promise<{ parts: PartRec[], nets: Record<strin
 					parts.push(part);
 				}
 				for (const [name, eps] of Object.entries(snap.nets)) {
-					(nets[name] = nets[name] || []).push(...(eps as string[]));
+					const merged = new Set<string>(nets[name] || []);
+					for (const e of (eps as string[])) merged.add(e);
+					nets[name] = [...merged];
 				}
 			}
 			catch { /* 单页读取失败继续下一页 */ }
@@ -1863,6 +1865,81 @@ async function readPcbGeometryAndReturn(opts?: { drc?: boolean }): Promise<any> 
 }
 
 /** 为一组"每种类型一条"的演示补齐契约；已存在同类型则跳过。 */
+/** 面板：创建网络/引脚类契约（membership/decoupling/topology/pin-assignment）。 */
+export async function createNetContract(type: string, reason?: string): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const snap = await readSnapshotAll();
+		const nets = snap.nets || {};
+		const id = `L-${Date.now().toString(36)}-1`;
+		const access = currentAccess();
+		const note = (reason || '').trim() || `由当前工程创建（${type}）`;
+		const mk = (lock: Lock, type2: string): { ok: boolean, msg: string } => {
+			doc.locks.push(lock);
+			appendHistory(doc, { action: 'created', lockId: lock.id, by: access.role, note: `${type2}：${note}` });
+			return { ok: true, msg: `已创建 ${type2} 契约` };
+		};
+
+		if (type === 'membership' || type === 'topology' || type === 'decoupling') {
+			let netName = '';
+			if (type === 'decoupling') {
+				let bestCaps = 0;
+				for (const n of Object.keys(nets)) {
+					const caps = new Set(nets[n].map(e => e.split('.')[0]).filter(d => /^C\\d/i.test(d)));
+					if (caps.size > bestCaps) { bestCaps = caps.size; netName = n; }
+				}
+			}
+			else {
+				netName = Object.keys(nets).find(n => nets[n].length >= 2 && nets[n].length <= 8 && n !== 'GND' && n !== 'VCC') || '';
+			}
+			if (!netName) return { ok: false, msg: '没有合适的网络' };
+
+			const expect: any = type === 'decoupling'
+				? { minCaps: new Set(nets[netName].map(e => e.split('.')[0]).filter(d => /^C\\d/i.test(d))).size }
+				: { pins: nets[netName].map(ep => { const i = ep.lastIndexOf('.'); return [ep.slice(0, i), ep.slice(i + 1)]; }), exact: type === 'membership' };
+			const anchor = { humanRef: netName, fingerprint: { kind: 'net', aliases: [] as string[], endpoints: expect.pins || [] } as any };
+			const lock: Lock = {
+				id, type, title: `网络 ${netName} ${type}`, strength: type === 'decoupling' ? 'soft' : 'hard',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'net', members: [{ ref: netName, anchor, expect }] },
+			};
+			return mk(lock, type);
+		}
+
+		if (type === 'pin-assignment') {
+			const pinNet: Record<string, string> = {};
+			for (const [n, eps] of Object.entries(nets)) for (const e of (eps as string[])) pinNet[e] = n;
+			let targetRef = '';
+			let pins: Record<string, string> = {};
+			for (const p of snap.parts) {
+				const mine: Record<string, string> = {};
+				for (const key of Object.keys(pinNet)) {
+					const [r, pin] = key.split('.');
+					if (r === p.designator) mine[pin] = pinNet[key];
+				}
+				if (Object.keys(mine).length >= 2) { targetRef = p.designator; pins = mine; break; }
+			}
+			if (!targetRef) return { ok: false, msg: '没有带引脚归属的器件' };
+			const expect = { pins };
+			const anchor = { humanRef: targetRef, fingerprint: { kind: 'part', device: snap.parts.find(pp => pp.designator === targetRef)?.device || '' } as any };
+			const lock: Lock = {
+				id, type, title: `${targetRef} 引脚归属`, strength: 'hard',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'part', members: [{ ref: targetRef, anchor, expect }] },
+			};
+			return mk(lock, type);
+		}
+
+		return { ok: false, msg: `不支持的自动创建类型：${type}` };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `创建失败：${e?.message ?? e}` };
+	}
+}
+
 export async function createDemoSet(reasonPrefix = '演示：'): Promise<{ created: string[], skipped: string[], errors: string[] }> {
 	const out = { created: [] as string[], skipped: [] as string[], errors: [] as string[] };
 	try {
@@ -1965,6 +2042,77 @@ export async function createDemoSet(reasonPrefix = '演示：'): Promise<{ creat
 			else out.errors.push('没有合适的网络，跳过 topology');
 		}
 		else out.skipped.push('topology');
+
+		// membership（网络成员）
+		if (!has('membership')) {
+			const nets = snap.nets || {};
+			const netName = Object.keys(nets).find(n => nets[n].length >= 2 && nets[n].length <= 8 && n !== 'GND' && n !== 'VCC');
+			if (netName) {
+				const pins = nets[netName].map(ep => { const i = ep.lastIndexOf('.'); return [ep.slice(0, i), ep.slice(i + 1)]; });
+				const expect = { pins, exact: true };
+				const anchor = { humanRef: netName, fingerprint: { kind: 'net', aliases: [], endpoints: pins } as any };
+				push({
+					id: mkId(), type: 'membership', title: `网络 ${netName} 成员`, strength: 'hard',
+					anchor, expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}网络 ${netName} 的成员集合不得变化（${pins.length} 个端点）`, role: currentAccess().role } as any,
+					subject: { kind: 'net', members: [{ ref: netName, anchor, expect }] },
+				}, 'membership');
+			}
+			else out.errors.push('没有合适的网络，跳过 membership');
+		}
+		else out.skipped.push('membership');
+
+		// decoupling（去耦电容数量）
+		if (!has('decoupling')) {
+			const nets = snap.nets || {};
+			let bestNet = '';
+			let bestCaps = 0;
+			for (const n of Object.keys(nets)) {
+				const caps = new Set((nets[n] || []).map(e => e.split('.')[0]).filter(d => /^C\d/i.test(d)));
+				if (caps.size > bestCaps) { bestCaps = caps.size; bestNet = n; }
+			}
+			if (bestNet && bestCaps > 0) {
+				const expect = { minCaps: bestCaps };
+				const anchor = { humanRef: bestNet, fingerprint: { kind: 'net', name: bestNet } as any };
+				push({
+					id: mkId(), type: 'decoupling', title: `网络 ${bestNet} 去耦`, strength: 'soft',
+					anchor, expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}网络 ${bestNet} 至少保留 ${bestCaps} 个去耦电容`, role: currentAccess().role } as any,
+					subject: { kind: 'net', members: [{ ref: bestNet, anchor, expect }] },
+				}, 'decoupling');
+			}
+			else out.errors.push('没有含电容的网络，跳过 decoupling');
+		}
+		else out.skipped.push('decoupling');
+
+		// pin-assignment（引脚归属）
+		if (!has('pin-assignment')) {
+			const nets = snap.nets || {};
+			const pinNet: Record<string, string> = {};
+			for (const [n, eps] of Object.entries(nets)) for (const e of (eps as string[])) pinNet[e] = n;
+			let targetRef = '';
+			let pins: Record<string, string> = {};
+			for (const p of snap.parts) {
+				const mine: Record<string, string> = {};
+				for (const key of Object.keys(pinNet)) {
+					const [r, pin] = key.split('.');
+					if (r === p.designator) mine[pin] = pinNet[key];
+				}
+				if (Object.keys(mine).length >= 2) { targetRef = p.designator; pins = mine; break; }
+			}
+			if (targetRef) {
+				const expect = { pins };
+				const anchor = { humanRef: targetRef, fingerprint: { kind: 'part', device: (snap.parts.find(pp => pp.designator === targetRef)?.device) || '' } as any };
+				push({
+					id: mkId(), type: 'pin-assignment', title: `${targetRef} 引脚归属`, strength: 'hard',
+					anchor, expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}${targetRef} 的 ${Object.keys(pins).length} 个引脚网络归属不得变化`, role: currentAccess().role } as any,
+					subject: { kind: 'part', members: [{ ref: targetRef, anchor, expect }] },
+				}, 'pin-assignment');
+			}
+			else out.errors.push('没有带引脚归属的器件，跳过 pin-assignment');
+		}
+		else out.skipped.push('pin-assignment');
 
 		// length-budget（选一条有走线长度的网络，上限设为当前 1.5 倍）
 		if (!has('length-budget')) {
@@ -2290,6 +2438,60 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			if (!expr) { rows.push({ ...base, status: 'SKIP', detail: '契约未填写表达式' }); continue; }
 			const r = evalRelationExpr(expr, snapshot.parts);
 			rows.push({ ...base, status: r.status, detail: r.detail });
+			continue;
+		}
+
+		if (lock.type === 'membership') {
+			const netName = lock.anchor.humanRef || '';
+			const have = snapshot.nets[netName];
+			if (!have) { rows.push({ ...base, status: 'UNRESOLVED', detail: `网络 ${netName} 不存在` }); continue; }
+			const exp: any = lock.expect || {};
+			const pins: string[] = (exp.pins || []).map((p: any[]) => `${p[0]}.${p[1]}`);
+			if (!pins.length) { rows.push({ ...base, status: 'SKIP', detail: 'expect.pins 为空' }); continue; }
+			const haveSet = new Set(have);
+			const missing = pins.filter(p => !haveSet.has(p));
+			const extra = have.filter(p => !pins.includes(p));
+			const bad: string[] = [];
+			if (missing.length) bad.push(`缺少 ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ' …' : ''}`);
+			if (exp.exact !== false && extra.length) bad.push(`多出 ${extra.slice(0, 3).join(', ')}${extra.length > 3 ? ' …' : ''}`);
+			rows.push(bad.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `网络 ${netName} 成员变化：${bad.join('；')}` }
+				: { ...base, status: 'PASS', detail: `网络 ${netName} 成员一致（${pins.length} 个端点）` });
+			continue;
+		}
+
+		if (lock.type === 'decoupling') {
+			const netName = lock.anchor.humanRef || '';
+			const have = snapshot.nets[netName];
+			if (!have) { rows.push({ ...base, status: 'UNRESOLVED', detail: `网络 ${netName} 不存在` }); continue; }
+			const need = Number((lock.expect as any)?.minCaps ?? 0);
+			const caps = [...new Set(have.map(e => e.split('.')[0]).filter(d => /^C\d/i.test(d)))];
+			rows.push(caps.length < need
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `网络 ${netName} 去耦电容 ${caps.length} < 要求 ${need}（${caps.join('/')}）` }
+				: { ...base, status: 'PASS', detail: `网络 ${netName} 去耦电容 ${caps.length} 个 ≥ 要求 ${need}` });
+			continue;
+		}
+
+		if (lock.type === 'pin-assignment') {
+			const ref = lock.anchor.humanRef || '';
+			const exp: any = lock.expect || {};
+			const pins = exp.pins || {};
+			const keys = Object.keys(pins);
+			if (!keys.length) { rows.push({ ...base, status: 'SKIP', detail: 'expect.pins 为空' }); continue; }
+			const netOf = (ref2: string, pin: string): string | undefined => {
+				for (const [n, eps] of Object.entries(snapshot.nets)) {
+					if ((eps as string[]).includes(`${ref2}.${pin}`)) return n;
+				}
+				return undefined;
+			};
+			const bad: string[] = [];
+			for (const pin of keys) {
+				const got = netOf(ref, pin) || '(未连接)';
+				if (String(got) !== String(pins[pin])) bad.push(`${pin}: ${pins[pin]} → ${got}`);
+			}
+			rows.push(bad.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `${ref} 引脚归属变化：${bad.join('，')}` }
+				: { ...base, status: 'PASS', detail: `${ref} 的 ${keys.length} 个引脚归属一致` });
 			continue;
 		}
 
@@ -3017,6 +3219,7 @@ export async function selftest(designator?: string): Promise<any> {
 	parseRelationSmart,
 	refreshSnapshot,
 	createDemoSet,
+	createNetContract,
 	getPcbGeometry,
 	createGeometryContract,
 	runCheck,

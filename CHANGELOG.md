@@ -2,6 +2,12 @@
 
 所有版本对应真实提交，可用于复盘开发过程。
 
+## v0.11.5 · 面板补齐网络/引脚类判定（2026-12-18）
+
+- 面板判定新增 **membership**（网络成员集合）、**decoupling**（去耦电容数量）、**pin-assignment**（引脚归属）
+- 修复多页 nets 合并重复（netlist 是整工程级，逐页 append 导致每个网络端点重复）→ 去重
+- 契约考古/演示集补充 membership / decoupling / pin-assignment；面板类型新增这 3 类 + topology，可一键创建
+- 至此面板可判定 17 类；仍 SKIP：module/placement/keepout/interface/attestation 等引擎未实现或未完类型
 ## v0.11.4 · 演示契约集 + presence/note 判定 + 未实现类型 SKIP（2026-12-18）
 
 - 新增 `createDemoSet()`：为"每种可用类型建一条"补齐 identity(值) / presence / note / relation / topology / length-budget / impedance

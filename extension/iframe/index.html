@@ -101,6 +101,10 @@
           <option value="envelope">外形包络 envelope</option>
           <option value="mounting-hole">安装孔 mounting-hole</option>
           <option value="trace-width">走线宽度 trace-width</option>
+          <option value="membership">网络成员 membership</option>
+          <option value="topology">网络拓扑 topology</option>
+          <option value="decoupling">去耦电容 decoupling</option>
+          <option value="pin-assignment">引脚归属 pin-assignment</option>
           <option value="stackup">板框叠层 stackup</option>
           <option value="safety-spacing">安规间距 safety-spacing</option>
           <option value="length-match">等长组 length-match</option>
@@ -501,9 +505,12 @@
       };
       try {
         const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance'];
+        const netTypes = ['membership', 'topology', 'decoupling', 'pin-assignment'];
         const r = geoTypes.includes(opts.type)
           ? await call('createGeometryContract', opts.type, opts.reason)
-          : await call('lockSelected', opts);
+          : netTypes.includes(opts.type)
+            ? await call('createNetContract', opts.type, opts.reason)
+            : await call('lockSelected', opts);
         setStatus(r.msg);
         $('newReason').value = '';
         await refresh();
