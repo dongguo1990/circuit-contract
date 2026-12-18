@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.12.1';
+const CC_VERSION = '0.12.2';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -296,14 +296,21 @@ export async function getLockDetail(id: string): Promise<any> {
 		const lock = doc.locks.find(l => l.id === id);
 		if (!lock) return { ok: false, msg: `契约 ${id} 不存在` };
 
-		const parts = (await readSnapshotAll()).parts;
+		const snapshot = await readSnapshotAll();
+		const parts = snapshot.parts;
 		const members = subjectMembers(lock).map(m => {
-			const cur = parts.find(p => p.designator === m.ref);
-			return {
-				ref: m.ref,
-				expect: m.expect,
-				anchor: { humanRef: m.anchor.humanRef, stable: m.anchor.stable, fingerprint: m.anchor.fingerprint },
-				current: cur ? {
+			const kind = (m.anchor?.fingerprint as any)?.kind;
+			let current: any = null;
+			if (kind === 'board') {
+				current = { kind: 'board', name: (m.anchor?.fingerprint as any)?.name || 'PCB' };
+			}
+			else if (kind === 'net') {
+				const eps = snapshot.nets[m.ref];
+				current = { kind: 'net', endpoints: eps ? eps.length : 0 };
+			}
+			else {
+				const cur = parts.find(p => p.designator === m.ref);
+				current = cur ? {
 					uniqueId: cur.uniqueId,
 					primitiveId: cur.primitiveId,
 					device: cur.device,
@@ -312,7 +319,14 @@ export async function getLockDetail(id: string): Promise<any> {
 					manufacturerId: cur.manufacturerId,
 					value: cur.value,
 					params: cur.params,
-				} : null,
+				} : null;
+			}
+			return {
+				ref: m.ref,
+				kind,
+				expect: m.expect,
+				anchor: { humanRef: m.anchor.humanRef, stable: m.anchor.stable, fingerprint: m.anchor.fingerprint },
+				current,
 			};
 		});
 
@@ -325,6 +339,7 @@ export async function getLockDetail(id: string): Promise<any> {
 				title: lock.title,
 				strength: lock.strength,
 				enabled: (lock as any).enabled !== false,
+				...typeMeta(lock.type),
 				provenance: lock.provenance,
 			},
 			members,

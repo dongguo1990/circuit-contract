@@ -400,13 +400,21 @@
         + '</td><td class="' + (same ? 'same' : 'diff') + '">' + esc(got == null ? '（当前没有）' : got) + '</td></tr>';
     }
 
+    function fmtLocal(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      const p = n => String(n).padStart(2, '0');
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+
     async function showDetail(id) {
       const r = await call('getLockDetail', id);
       if (!r.ok) { toast(r.msg); return; }
       const lock = r.lock;
       let body = '<div class="small">分类 <b>' + esc((lock.family || '') + ' · ' + (lock.domain || '') + ' · ' + (lock.appliesTo || ''))
         + '</b></div><div class="small">类型 <b>' + esc(lock.type) + '</b> · 强度 <b>' + esc(lock.strength)
-        + '</b> · 来源 <b>' + esc(lock.provenance.how) + '</b> · 创建 ' + esc(lock.provenance.at || '') + '</div>';
+        + '</b> · 来源 <b>' + esc(lock.provenance.how) + '</b> · 创建 ' + esc(fmtLocal(lock.provenance.at)) + '</div>';
 
       if (lock.provenance.note) {
         body += '<div class="small" style="margin-top:6px">理由：' + esc(lock.provenance.note) + '</div>';
@@ -416,9 +424,18 @@
       for (const m of r.members) {
         const e = m.expect || {};
         const c = m.current || {};
-        const head = '<tr><td colspan="3" style="color:var(--accent)">' + esc(m.ref) + (m.current ? '' : '（当前找不到该对象）') + '</td></tr>';
+        const kind = m.kind || 'part';
+        const sub = kind === 'board' ? '（整板）' : kind === 'net' ? '（网络）' : '';
+        const head = '<tr><td colspan="3" style="color:var(--accent)">' + esc(m.ref) + esc(sub)
+          + ((kind === 'part' && !m.current) ? '（当前找不到该对象）' : '') + '</td></tr>';
         body += head;
-        if (lock.type === 'relation') {
+        if (kind === 'board') {
+          body += '<tr><td>对象</td><td colspan="2" class="small">整块 PCB（' + esc((c && c.name) || '') + '）</td></tr>';
+        }
+        else if (kind === 'net') {
+          body += '<tr><td>端点数量</td><td>(约定见 expect)</td><td>' + esc(m.current ? m.current.endpoints + ' 个端点' : '网络不存在') + '</td></tr>';
+        }
+        else if (lock.type === 'relation') {
           body += kvRow('表达式 expr', e.expr, e.expr);
           if (e.desc) body += '<tr><td>说明</td><td colspan="2" class="small">' + esc(e.desc) + '</td></tr>';
         }
@@ -434,13 +451,15 @@
         else {
           body += '<tr><td>expect</td><td colspan="2">' + esc(JSON.stringify(e)) + '</td></tr>';
         }
-        body += kvRow('锚点 uniqueId', m.anchor && m.anchor.stable && m.anchor.stable.uniqueId, c.uniqueId);
+        if (kind === 'part' && m.anchor && m.anchor.stable && m.anchor.stable.uniqueId) {
+          body += kvRow('锚点 uniqueId', m.anchor.stable.uniqueId, c.uniqueId);
+        }
       }
       body += '</tbody></table>';
 
       if (r.history && r.history.length) {
         body += '<div class="small" style="margin-top:10px">历史：</div><table class="kv"><tbody>'
-          + r.history.slice(-8).map(x => '<tr><td>' + esc((x.at || '').replace('T', ' ').slice(0, 19))
+          + r.history.slice(-8).map(x => '<tr><td>' + esc(fmtLocal(x.at))
             + '</td><td>' + esc(x.action) + '</td><td class="small">' + esc(x.note || '') + '</td></tr>').join('')
           + '</tbody></table>';
       }
