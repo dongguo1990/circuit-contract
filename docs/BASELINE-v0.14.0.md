@@ -38,7 +38,7 @@ owner / designer / reviewer / agent；守卫覆盖 lockSelected、commitLocks、
 
 - 多页快照冷读 28–53s（视是否含 DRC），缓存命中 8–9ms；快照 TTL 5 分钟
 - PCB 几何读取 ~1.2s（DRC 按需：含 DRC 的检查 ~57s，其中 DRC ~18s）
-- 38? 器件 1497，网络 1010(净表)/987(走线长度)，过孔 3477，安装孔 10，线宽 0.089–1.524mm
+- 器件 1497、网络 987（有走线长度的网络）、过孔 3477、安装孔 10、线宽 0.089–1.524mm
 - 板子 118.75×83.44mm，叠层 12 层铜/29 层/板厚 1.6mm（叠层厚度 mil→mm 已修）
 - 演示契约集 26 条 / 25 种类型，全 PASS（`contracts/demo-taishan.json`）
 

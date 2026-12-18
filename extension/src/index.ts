@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.14.0';
+const CC_VERSION = '0.15.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -413,6 +413,49 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 	}
 	catch (e: any) {
 		return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: String(e?.message ?? e) };
+	}
+}
+
+/** 把最近一次检查（重新跑一遍）写成 Markdown 报告，落到 .cc/check-report.md。 */
+export async function exportCheckReport(): Promise<{ ok: boolean, msg: string, path?: string, markdown?: string }> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const r = await runCheck();
+		if (!r.ok) return { ok: false, msg: r.msg || '检查失败' };
+		const cell = (s: any) => String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+		const md: string[] = [];
+		md.push('# CircuitContract 检查报告', '');
+		md.push(`- 工程：${info.name || info.uuid}`);
+		md.push(`- 时间：${r.at}`);
+		md.push(`- CircuitContract 版本：${CC_VERSION}`);
+		md.push(`- 契约数：${doc.locks.length}`);
+		md.push('');
+		md.push('## 汇总', '', '| PASS | WARN | FAIL | 未解析 | SKIP |', '|---|---|---|---|---|');
+		md.push(`| ${r.summary.PASS ?? 0} | ${r.summary.WARN ?? 0} | ${r.summary.FAIL ?? 0} | ${r.summary.UNRESOLVED ?? 0} | ${r.summary.SKIP ?? 0} |`, '');
+		md.push('## 逐条结果', '', '| 状态 | 契约 | 类型 | 对象 | 说明 |', '|---|---|---|---|---|');
+		for (const row of r.rows) md.push(`| ${row.status} | ${row.lockId} | ${row.type} | ${cell(row.target)} | ${cell(row.detail)} |`);
+		md.push('', '## 契约清单', '', '| ID | 类型 | 强度 | 对象 | 理由 | 来源 |', '|---|---|---|---|---|---|');
+		for (const l of doc.locks) {
+			const target = subjectMembers(l).map(m => m.ref).filter(Boolean).join('+') || l.anchor?.humanRef || '';
+			md.push(`| ${l.id} | ${l.type} | ${l.strength} | ${cell(target)} | ${cell(l.provenance?.note || '')} | ${cell(l.provenance?.how || '')} |`);
+		}
+		const mdText = md.join('\n') + '\n';
+
+		let path = '';
+		try {
+			const dir = projectFolder();
+			if (dir) {
+				const ok = await eda.sys_FileSystem.saveFileToFileSystem(`${dir}.cc/`, new Blob([mdText], { type: 'text/markdown' }), 'check-report.md');
+				if (ok) path = `${dir}.cc/check-report.md`;
+			}
+		}
+		catch { path = ''; }
+		if (!path) return { ok: true, msg: '检查报告已生成（未设置工程目录，未写入文件）', markdown: mdText };
+		return { ok: true, msg: `检查报告已写入 ${path}`, path, markdown: mdText };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `导出报告失败：${e?.message ?? e}` };
 	}
 }
 
@@ -3848,6 +3891,7 @@ export async function selftest(designator?: string): Promise<any> {
 	getPcbGeometry,
 	createGeometryContract,
 	runCheck,
+	exportCheckReport,
 	setWorkMode,
 	setProjectFolder,
 	exportContracts,

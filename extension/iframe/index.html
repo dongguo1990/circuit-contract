@@ -198,6 +198,7 @@
     <section id="review">
       <div class="toolbar">
         <button class="act primary" id="btnCheck">运行检查</button>
+        <button class="act" id="btnReport">导出检查报告…</button>
         <span class="small" id="checkAt"></span>
       </div>
       <div id="checkSummary" class="small"></div>
@@ -656,6 +657,19 @@
         document.querySelector('nav button[data-tab=review]').click();
       }
       catch (e) { setStatus('检查失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnReport').addEventListener('click', async () => {
+      try {
+        toast('正在运行检查并生成报告…');
+        const r = await call('exportCheckReport');
+        toast(r.msg);
+        if (r && r.markdown) {
+          const shown = r.markdown.length > 6000 ? r.markdown.slice(0, 6000) + '\n…（完整内容已写入文件）' : r.markdown;
+          openModal('检查报告', '<pre class="small" style="white-space:pre-wrap;word-break:break-word">' + esc(shown) + '</pre>', null, { hideOk: true });
+        }
+      }
+      catch (e) { toast('导出报告失败：' + (e && e.message ? e.message : e)); }
     });
 
     document.addEventListener('click', async e => {

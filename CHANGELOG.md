@@ -13,6 +13,13 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.15.0 · 检查报告导出（Markdown）（2026-12-18）
+
+- 审阅页新增「导出检查报告…」：先跑一遍 runCheck，再生成 Markdown（工程/时间/版本/契约数 → 汇总表 → 逐条结果 → 契约清单），
+  写入工程目录 `.cc/check-report.md`，并在弹窗里显示内容；未设工程目录时只在弹窗展示（不写文件）
+- 新增 `exportCheckReport()`（也挂到 __cc 供 CLI 测试）
+- 基线：`baseline-v0.14.0` tag + `docs/BASELINE-v0.14.0.md`
+
 ## v0.14.0 · 自定义下拉替代原生 select 弹层（2026-12-18）
 
 - 反馈：闪的是**原生下拉弹层的显示范围**（列表高度/滚动范围跳动），不是数据表
