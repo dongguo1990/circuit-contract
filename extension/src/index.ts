@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.12.5';
+const CC_VERSION = '0.12.6';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -1306,6 +1306,11 @@ async function commitLocks(
 ): Promise<void> {
 	const doc = await loadDocAsync(projectUuid, projectName);
 	const stamp = Date.now().toString(36);
+	const access0 = currentAccess();
+	const effectiveStrength = strengthOverride ?? (type === 'note' ? 'advisory' : 'hard');
+	if (!allowed(access0.role, 'create', access0.mode, effectiveStrength)) {
+		throw new Error(denyReason(access0.role, 'create', effectiveStrength));
+	}
 
 	const members = parts.map(p => memberOf(p, type, reason, extraExpect));
 	const kind: 'part' | 'set' = members.length > 1 ? 'set' : 'part';
@@ -1315,7 +1320,7 @@ async function commitLocks(
 		id: nextContractId(doc),
 		type,
 		title: `${members.map(m => m.ref).join('+')} ${type}`,
-		strength: strengthOverride ?? (type === 'note' ? 'advisory' : 'hard'),
+		strength: effectiveStrength,
 		anchor: members[0].anchor,
 		expect: members[0].expect,
 		provenance: { how: 'selection', by: 'user', at: nowIso(), note: reason || '', role: currentAccess().role } as any,
@@ -1948,6 +1953,10 @@ export async function createNetContract(type: string, reason?: string): Promise<
 		const nets = snap.nets || {};
 		const id = nextContractId(doc);
 		const access = currentAccess();
+		const effStrength = type === 'decoupling' ? 'soft' : 'hard';
+		if (!allowed(access.role, 'create', access.mode, effStrength)) {
+			return { ok: false, msg: denyReason(access.role, 'create', effStrength) };
+		}
 		const note = (reason || '').trim() || `由当前工程创建（${type}）`;
 		const mk = (lock: Lock, type2: string): { ok: boolean, msg: string } => {
 			doc.locks.push(lock);
@@ -2017,6 +2026,11 @@ export async function createNetContract(type: string, reason?: string): Promise<
 export async function createDemoSet(reasonPrefix = '演示：'): Promise<{ created: string[], skipped: string[], errors: string[] }> {
 	const out = { created: [] as string[], skipped: [] as string[], errors: [] as string[] };
 	try {
+		const access0 = currentAccess();
+		if (!allowed(access0.role, 'create', access0.mode, 'hard')) {
+			out.errors.push(denyReason(access0.role, 'create', 'hard'));
+			return out;
+		}
 		const info = await projectInfo();
 		const doc = await loadDocAsync(info.uuid, info.name);
 		const snap = await readSnapshotAll();
@@ -3414,6 +3428,10 @@ export async function exportContracts(): Promise<void> {
 /** 从工程目录的 .cc/contracts.json 直接导入（不弹文件对话框）。 */
 export async function importFromProjectFile(): Promise<{ ok: boolean, msg: string }> {
 	try {
+		{
+			const a = currentAccess();
+			if (!allowed(a.role, 'update', a.mode)) return { ok: false, msg: denyReason(a.role, 'update') };
+		}
 		const dir = await projectFolder();
 		if (!dir) return { ok: false, msg: '还没有设置工作目录（设置页 → 选择目录…）' };
 
@@ -3436,6 +3454,13 @@ export async function importFromProjectFile(): Promise<{ ok: boolean, msg: strin
 
 export async function importContracts(): Promise<void> {
 	try {
+		{
+			const a = currentAccess();
+			if (!allowed(a.role, 'update', a.mode)) {
+				eda.sys_ToastMessage.showMessage(denyReason(a.role, 'update'), 'error');
+				return;
+			}
+		}
 		const paths: any = await eda.sys_FileSystem.openReadFilePathDialog(['json'], false);
 
 		// 诊断：记录对话框到底返回了什么（字符串路径 / File 对象 / 其他）
@@ -3680,6 +3705,10 @@ export async function scanAnnotations(): Promise<ScanResult> {
 /** 把上一次扫描的提案写入契约（默认只写指定下标；不传则全部）。 */
 export async function applyAnnotationProposals(indices?: number[]): Promise<{ applied: number, total: number }> {
 	if (!lastScan) throw new Error('没有可用的扫描结果：请先执行「契约考古：扫描注记…」');
+	{
+		const a = currentAccess();
+		if (!allowed(a.role, 'create', a.mode, 'advisory')) throw new Error(denyReason(a.role, 'create', 'advisory'));
+	}
 	const info = await projectInfo();
 	const doc = await loadDocAsync(info.uuid, info.name);
 

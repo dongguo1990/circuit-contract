@@ -8,6 +8,11 @@
 - 高亮已锁定：遍历 42 页耗时 28.5s，在 `RK3588_POWER` 页选中 2 个被锁定器件（共 5 个被锁定对象；其余分布在其它页）
 - 演示契约集导出：`contracts/demo-taishan.json`（18 条）
 
+## v0.12.6 · 权限守卫补全（2026-12-18）
+
+- 泰山派实测协作模式：agent 全拒、reviewer 只能批准、designer 不能删/不能 hard、owner 全通 —— 通过
+- **补齐此前绕过守卫的入口**：`commitLocks`（所有锁定/菜单路径）、`createNetContract`、`createDemoSet`、`applyAnnotationProposals`、`importContracts` / `importFromProjectFile`
+- 说明：v0.12.5 及之前 `createNetContract`/`createDemoSet`/导入 未受角色限制，已在本版修复
 ## v0.12.5 · 差分对 / 几何预算 / DRC 基线（2026-12-18）
 
 - 新增 **diff-pair**：同前缀两条网络的长度偏斜 ≤ `maxSkewMil`；**geometry-budget**：过孔数与最长网络预算；**drc-baseline**：DRC 违规数 ≤ 允许新增

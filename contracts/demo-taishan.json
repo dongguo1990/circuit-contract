@@ -6,63 +6,6 @@
   },
   "locks": [
     {
-      "id": "LK-0005",
-      "type": "identity",
-      "title": "U48 identity",
-      "strength": "hard",
-      "anchor": {
-        "humanRef": "U48",
-        "stable": {
-          "uniqueId": "UNIQUEU48",
-          "primitiveId": "23d462385c091998"
-        },
-        "fingerprint": {
-          "kind": "part",
-          "device": "ESD5341N-ES",
-          "footprint": "DFN1006-2L-RD"
-        }
-      },
-      "expect": {
-        "device": "ESD5341N-ES",
-        "footprint": "DFN1006-2L-RD",
-        "supplierId": "C5199191",
-        "manufacturerId": "ESD5341N-ES"
-      },
-      "provenance": {
-        "how": "selection",
-        "by": "user",
-        "at": "2026-12-18T10:52:16.847Z",
-        "note": "测试理由更新",
-        "role": "owner"
-      },
-      "subject": {
-        "kind": "part",
-        "members": [
-          {
-            "ref": "U48",
-            "anchor": {
-              "humanRef": "U48",
-              "stable": {
-                "uniqueId": "UNIQUEU48",
-                "primitiveId": "23d462385c091998"
-              },
-              "fingerprint": {
-                "kind": "part",
-                "device": "ESD5341N-ES",
-                "footprint": "DFN1006-2L-RD"
-              }
-            },
-            "expect": {
-              "device": "ESD5341N-ES",
-              "footprint": "DFN1006-2L-RD",
-              "supplierId": "C5199191",
-              "manufacturerId": "ESD5341N-ES"
-            }
-          }
-        ]
-      }
-    },
-    {
       "id": "LK-0001",
       "type": "envelope",
       "title": "PCB envelope",
@@ -790,7 +733,7 @@
       "provenance": {
         "how": "selection",
         "by": "user",
-        "at": "2026-12-18T11:02:26.312Z",
+        "at": "2026-12-18T12:53:25.636Z",
         "note": "演示：特征阻抗约 34.7Ω（微带近似）",
         "role": "owner"
       },
@@ -1321,6 +1264,63 @@
           }
         ]
       }
+    },
+    {
+      "id": "LK-0005",
+      "type": "identity",
+      "title": "U48 identity",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "U48",
+        "stable": {
+          "uniqueId": "UNIQUEU48",
+          "primitiveId": "23d462385c091998"
+        },
+        "fingerprint": {
+          "kind": "part",
+          "device": "ESD5341N-ES",
+          "footprint": "DFN1006-2L-RD"
+        }
+      },
+      "expect": {
+        "device": "ESD5341N-ES",
+        "footprint": "DFN1006-2L-RD",
+        "supplierId": "C5199191",
+        "manufacturerId": "ESD5341N-ES"
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T12:53:37.344Z",
+        "note": "恢复：测试误删后重建",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "part",
+        "members": [
+          {
+            "ref": "U48",
+            "anchor": {
+              "humanRef": "U48",
+              "stable": {
+                "uniqueId": "UNIQUEU48",
+                "primitiveId": "23d462385c091998"
+              },
+              "fingerprint": {
+                "kind": "part",
+                "device": "ESD5341N-ES",
+                "footprint": "DFN1006-2L-RD"
+              }
+            },
+            "expect": {
+              "device": "ESD5341N-ES",
+              "footprint": "DFN1006-2L-RD",
+              "supplierId": "C5199191",
+              "manufacturerId": "ESD5341N-ES"
+            }
+          }
+        ]
+      }
     }
   ],
   "waivers": [],
@@ -1484,7 +1484,56 @@
       "lockId": "LK-0021",
       "by": "owner",
       "note": "PCB drc-baseline：演示：drc-baseline"
+    },
+    {
+      "at": "2026-12-18T12:53:23.620Z",
+      "action": "approved",
+      "lockId": "LK-0005",
+      "by": "human",
+      "note": "基线更新为 U48"
+    },
+    {
+      "at": "2026-12-18T12:53:23.663Z",
+      "action": "updated",
+      "lockId": "LK-0013",
+      "by": "human",
+      "note": "面板编辑"
+    },
+    {
+      "at": "2026-12-18T12:53:25.636Z",
+      "action": "updated",
+      "lockId": "LK-0013",
+      "by": "human",
+      "note": "面板编辑"
+    },
+    {
+      "at": "2026-12-18T12:53:25.827Z",
+      "action": "updated",
+      "lockId": "LK-0013",
+      "by": "human",
+      "note": "面板编辑"
+    },
+    {
+      "at": "2026-12-18T12:53:25.871Z",
+      "action": "deleted",
+      "lockId": "LK-0005",
+      "by": "human",
+      "note": "面板删除"
+    },
+    {
+      "at": "2026-12-18T12:53:28.124Z",
+      "action": "created",
+      "lockId": "LK-0022",
+      "by": "owner",
+      "note": "PCB envelope：角色测试"
+    },
+    {
+      "at": "2026-12-18T12:53:37.344Z",
+      "action": "restored",
+      "lockId": "LK-0005",
+      "by": "owner",
+      "note": "角色测试后恢复 U48 identity；移除重复 envelope；LK-0013 恢复 soft"
     }
   ],
-  "updatedAt": "2026-12-18T12:49:41.910Z"
+  "updatedAt": "2026-12-18T12:53:37.344Z"
 }
