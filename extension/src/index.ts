@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.15.0';
+const CC_VERSION = '0.15.1';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -444,8 +444,9 @@ export async function exportCheckReport(): Promise<{ ok: boolean, msg: string, p
 
 		let path = '';
 		try {
-			const dir = projectFolder();
+			const dir = await projectFolder();
 			if (dir) {
+				try { await eda.sys_FileSystem.createDirectoryInFileSystem(`${dir}.cc/`); } catch { /* 已存在 */ }
 				const ok = await eda.sys_FileSystem.saveFileToFileSystem(`${dir}.cc/`, new Blob([mdText], { type: 'text/markdown' }), 'check-report.md');
 				if (ok) path = `${dir}.cc/check-report.md`;
 			}

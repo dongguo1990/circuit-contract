@@ -13,6 +13,11 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.15.1 · 修复报告未写入文件（projectFolder 未 await）（2026-12-18）
+
+- v0.15.0 的 exportCheckReport 把 async `projectFolder()` 当字符串用（Promise 为 truthy）→ 路径变成 `[object Promise]/…` → 保存失败 → 提示"未设置工程目录"
+- 改为 `await projectFolder()` + 先 `createDirectoryInFileSystem`；实测 v0.15.0 已能生成 4152 字的正确 Markdown（26 条 PASS）
+
 ## v0.15.0 · 检查报告导出（Markdown）（2026-12-18）
 
 - 审阅页新增「导出检查报告…」：先跑一遍 runCheck，再生成 Markdown（工程/时间/版本/契约数 → 汇总表 → 逐条结果 → 契约清单），
