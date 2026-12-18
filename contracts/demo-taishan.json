@@ -1321,6 +1321,299 @@
           }
         ]
       }
+    },
+    {
+      "id": "LK-0022",
+      "type": "interface",
+      "title": "CN2 接口定义",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "CN2",
+        "fingerprint": {
+          "kind": "part",
+          "device": "APCI0147-P001A"
+        }
+      },
+      "expect": {
+        "connector": "CN2",
+        "pins": {
+          "1": "GND",
+          "2": "VCC3V3_PCIE20_E-KEY",
+          "3": "$38N638",
+          "4": "VCC3V3_PCIE20_E-KEY",
+          "5": "$38N633",
+          "7": "GND",
+          "18": "GND",
+          "33": "GND",
+          "35": "$38N1522",
+          "37": "$38N1526",
+          "39": "GND",
+          "41": "PCIE20_1_RXP",
+          "43": "PCIE20_1_RXN",
+          "45": "GND",
+          "47": "PCIE20_1_CLKP",
+          "49": "PCIE20_1_CLKN",
+          "51": "GND",
+          "52": "$38N3037",
+          "53": "$38N1745",
+          "55": "$38N1751",
+          "56": "$38N3041",
+          "57": "GND",
+          "63": "GND",
+          "69": "GND",
+          "72": "VCC3V3_PCIE20_E-KEY",
+          "74": "VCC3V3_PCIE20_E-KEY",
+          "75": "GND",
+          "76": "GND",
+          "77": "GND"
+        }
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T13:35:25.861Z",
+        "note": "演示：interface",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "part",
+        "members": [
+          {
+            "ref": "CN2",
+            "anchor": {
+              "humanRef": "CN2",
+              "fingerprint": {
+                "kind": "part",
+                "device": "APCI0147-P001A"
+              }
+            },
+            "expect": {
+              "connector": "CN2",
+              "pins": {
+                "1": "GND",
+                "2": "VCC3V3_PCIE20_E-KEY",
+                "3": "$38N638",
+                "4": "VCC3V3_PCIE20_E-KEY",
+                "5": "$38N633",
+                "7": "GND",
+                "18": "GND",
+                "33": "GND",
+                "35": "$38N1522",
+                "37": "$38N1526",
+                "39": "GND",
+                "41": "PCIE20_1_RXP",
+                "43": "PCIE20_1_RXN",
+                "45": "GND",
+                "47": "PCIE20_1_CLKP",
+                "49": "PCIE20_1_CLKN",
+                "51": "GND",
+                "52": "$38N3037",
+                "53": "$38N1745",
+                "55": "$38N1751",
+                "56": "$38N3041",
+                "57": "GND",
+                "63": "GND",
+                "69": "GND",
+                "72": "VCC3V3_PCIE20_E-KEY",
+                "74": "VCC3V3_PCIE20_E-KEY",
+                "75": "GND",
+                "76": "GND",
+                "77": "GND"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "LK-0023",
+      "type": "power-tree",
+      "title": "电源树",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "rails": [
+          "VDD_GPU_S0",
+          "VDD_LOG_S0",
+          "VDD_VDENC_S0",
+          "VDD_NPU_S0",
+          "VDD_CPU_BIG0_S0"
+        ]
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T13:35:25.871Z",
+        "note": "演示：power-tree",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "rails": [
+                "VDD_GPU_S0",
+                "VDD_LOG_S0",
+                "VDD_VDENC_S0",
+                "VDD_NPU_S0",
+                "VDD_CPU_BIG0_S0"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "LK-0024",
+      "type": "module",
+      "title": "模块完整性",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "members": [
+          "C5",
+          "C4",
+          "C35",
+          "C34",
+          "C44"
+        ]
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T13:35:25.879Z",
+        "note": "演示：module",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "members": [
+                "C5",
+                "C4",
+                "C35",
+                "C34",
+                "C44"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "LK-0025",
+      "type": "attested",
+      "title": "已验证戳",
+      "strength": "attested",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "by": "owner",
+        "note": "演示：attested"
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T13:35:25.890Z",
+        "note": "演示：attested",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "by": "owner",
+              "note": "演示：attested"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "LK-0026",
+      "type": "claim",
+      "title": "演示：claim",
+      "strength": "advisory",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "assert": "演示：claim"
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T13:35:25.897Z",
+        "note": "演示：claim",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "assert": "演示：claim"
+            }
+          }
+        ]
+      }
     }
   ],
   "waivers": [],
@@ -1533,6 +1826,41 @@
       "lockId": "LK-0005",
       "by": "owner",
       "note": "角色测试后恢复 U48 identity；移除重复 envelope；LK-0013 恢复 soft"
+    },
+    {
+      "at": "2026-12-18T13:35:25.861Z",
+      "action": "created",
+      "lockId": "LK-0022",
+      "by": "owner",
+      "note": "interface：演示：interface"
+    },
+    {
+      "at": "2026-12-18T13:35:25.871Z",
+      "action": "created",
+      "lockId": "LK-0023",
+      "by": "owner",
+      "note": "power-tree：演示：power-tree"
+    },
+    {
+      "at": "2026-12-18T13:35:25.879Z",
+      "action": "created",
+      "lockId": "LK-0024",
+      "by": "owner",
+      "note": "module：演示：module"
+    },
+    {
+      "at": "2026-12-18T13:35:25.890Z",
+      "action": "created",
+      "lockId": "LK-0025",
+      "by": "owner",
+      "note": "attested：演示：attested"
+    },
+    {
+      "at": "2026-12-18T13:35:25.897Z",
+      "action": "created",
+      "lockId": "LK-0026",
+      "by": "owner",
+      "note": "claim：演示：claim"
     }
   ],
   "updatedAt": "2026-12-18T12:53:37.344Z"

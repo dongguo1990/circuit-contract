@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.13.0';
+const CC_VERSION = '0.13.1';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -3037,6 +3037,67 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			rows.push(bad.length
 				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `${ref} 引脚归属变化：${bad.join('，')}` }
 				: { ...base, status: 'PASS', detail: `${ref} 的 ${keys.length} 个引脚归属一致` });
+			continue;
+		}
+
+		if (lock.type === 'interface') {
+			const exp: any = lock.expect || {};
+			const conn = exp.connector || lock.anchor.humanRef || '';
+			const pins: Record<string, string> = exp.pins && typeof exp.pins === 'object' ? exp.pins : {};
+			const keys = Object.keys(pins);
+			if (!conn || !keys.length) { rows.push({ ...base, status: 'SKIP', detail: '接口契约需要 connector 与 pins' }); continue; }
+			const netOf = (pin: string): string | undefined => {
+				for (const [n, eps] of Object.entries(snapshot.nets)) {
+					if ((eps as string[]).includes(`${conn}.${pin}`)) return n;
+				}
+				return undefined;
+			};
+			const bad: string[] = [];
+			for (const pin of keys) {
+				const got = netOf(pin) || '(未连接)';
+				if (String(got) !== String(pins[pin])) bad.push(`${pin}: ${pins[pin]} → ${got}`);
+			}
+			rows.push(bad.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `${conn} 接口定义变化：${bad.join('，')}` }
+				: { ...base, status: 'PASS', detail: `${conn} 的 ${keys.length} 个引脚定义一致` });
+			continue;
+		}
+
+		if (lock.type === 'power-tree') {
+			const exp: any = lock.expect || {};
+			const rails: string[] = exp.rails || [];
+			if (!rails.length) { rows.push({ ...base, status: 'SKIP', detail: '未声明 rails（电源轨列表）' }); continue; }
+			const missing = rails.filter(r => !snapshot.nets[r]);
+			if (missing.length) {
+				rows.push({ ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `缺少电源轨：${missing.join(', ')}` });
+				continue;
+			}
+			rows.push({ ...base, status: 'PASS', detail: `电源轨 ${rails.length} 条均存在（域间直连未校验）` });
+			continue;
+		}
+
+		if (lock.type === 'module') {
+			const exp: any = lock.expect || {};
+			const mem: string[] = exp.members || [];
+			if (!mem.length) { rows.push({ ...base, status: 'SKIP', detail: 'expect.members 为空' }); continue; }
+			const refs = new Set(snapshot.parts.map(p => p.designator));
+			const netsSet = new Set(Object.keys(snapshot.nets || {}));
+			const missing = mem.filter(m => !refs.has(m) && !netsSet.has(m));
+			rows.push(missing.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `模块成员缺失：${missing.join(', ')}` }
+				: { ...base, status: 'PASS', detail: `模块成员存在 ${mem.length}/${mem.length}${exp.allowNew === false ? '（allowNew 未校验）' : ''}` });
+			continue;
+		}
+
+		if (lock.type === 'attested') {
+			const exp: any = lock.expect || {};
+			rows.push({ ...base, status: 'PASS', detail: `已验证戳：${exp.by || ''}${exp.note ? '（' + exp.note + '）' : ''}` });
+			continue;
+		}
+
+		if (lock.type === 'claim') {
+			const exp: any = lock.expect || {};
+			rows.push({ ...base, status: 'PASS', detail: `知识断言：${String(exp.assert || '').slice(0, 80)}` });
 			continue;
 		}
 
