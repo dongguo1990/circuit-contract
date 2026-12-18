@@ -177,7 +177,7 @@ register(ContractType(
 ))
 register(ContractType(
     "stackup", "C-15", "板框叠层", "F4", "S0", "P2", "G1", "hard", True,
-    required_expect=(), optional_expect=("layers", "widthMm", "heightMm", "thicknessMm"),
+    required_expect=(), optional_expect=("layers", "copperLayers", "widthMm", "heightMm", "thicknessMm"),
     doc="层数、板框尺寸、板厚。",
 ))
 register(ContractType(

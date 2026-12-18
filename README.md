@@ -6,7 +6,7 @@
 > 给 AI 与人类的每一次改板，装一个**刹车 + 行车记录仪**。
 > 把"这块板哪些东西不能动"变成**可执行、可版本化、可审批**的契约；改动之后自动回答：**有没有改坏、坏在哪、怎么修**。
 
-[![engine-tests](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml) [![status](https://img.shields.io/badge/status-v0.10.0-blue)]() [![unit](https://img.shields.io/badge/unit%20tests-106%20passed-green)]() [![cli](https://img.shields.io/badge/cli%20cases-4%20passed-green)]() [![schema](https://img.shields.io/badge/contract-0.3-orange)]()
+[![engine-tests](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml) [![status](https://img.shields.io/badge/status-v0.10.1-blue)]() [![unit](https://img.shields.io/badge/unit%20tests-113%20passed-green)]() [![cli](https://img.shields.io/badge/cli%20cases-4%20passed-green)]() [![schema](https://img.shields.io/badge/contract-0.3-orange)]()
 
 **参赛**：嘉立创EDA「AI 驱动硬件开发工具生态热身赛」· **工具生态赛道** ｜ **许可证**：Apache-2.0
 
@@ -297,7 +297,7 @@ python -m cc types --mvp
 python -m cc validate ../contracts/demo.contract.yaml
 python -m cc resolve  ../contracts/demo.contract.yaml ../fixtures/baseline/demo-baseline.json
 python -m cc check    ../contracts/demo.contract.yaml ../fixtures/baseline/demo-baseline.json --md report.md
-python -m unittest discover -s tests -t .        # 106 passed
+python -m unittest discover -s tests -t .        # 113 passed
 python tools/gen_contract.py --baseline ../fixtures/baseline/demo-baseline.json \
                              --out ../contracts/demo.contract.yaml
 ```
@@ -311,7 +311,7 @@ python tools/gen_contract.py --baseline ../fixtures/baseline/demo-baseline.json 
 | 全量抽取 | **3.4–3.6s**（DRC 占 ~3.0s） |
 | 幂等性 | topology/bom/constraints/drc/erc **五项摘要两轮完全一致** |
 | 锚点解析 | demo 契约 **5/5 EXACT**（conf 0.95–1.00） |
-| 单测 | **106 passed** |
+| 单测 | **113 passed** |
 
 `contracts/example.contract.yaml` 故意保留了几条手写错误指纹，用来演示 `WARN + drift` 的检出行为。
 

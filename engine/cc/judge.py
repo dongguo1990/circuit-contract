@@ -83,7 +83,7 @@ def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
         return _eval_relation(lock, snapshot)
     if lock.type == "length-budget":
         return _eval_length_budget(lock, snapshot)
-    if lock.type in ("envelope", "mounting-hole", "trace-width"):
+    if lock.type in ("envelope", "mounting-hole", "trace-width", "stackup", "safety-spacing"):
         return _eval_geometry(lock, snapshot)
 
     res = A.resolve(lock.anchor, snapshot)
@@ -547,6 +547,38 @@ def _eval_geometry(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
 
         return EvalResult(lock.id, lock.type, lock.strength, PASS,
                           f"安装孔 {got_count} 个（孔径 {diams}，孔位一致）", "PCB")
+
+    if lock.type == "stackup":
+        st = pcb.get("stackup") or {}
+        if not st:
+            return EvalResult(lock.id, lock.type, lock.strength, SKIP, "PCB 缺少叠层数据")
+        bad: list[str] = []
+        want_layers = exp.get("layers", exp.get("copperLayers"))
+        if want_layers is not None and int(st.get("copperLayers", 0)) != int(want_layers):
+            bad.append(f"铜层数 {want_layers} → {st.get('copperLayers')}")
+        if exp.get("thicknessMm") is not None and st.get("totalThickness") is not None:
+            if abs(float(st["totalThickness"]) - float(exp["thicknessMm"])) > 0.05:
+                bad.append(f"板厚 {exp['thicknessMm']} → {st['totalThickness']} mm")
+        if exp.get("widthMm") is not None and bbox.get("width") is not None:
+            if abs(float(bbox["width"]) - float(exp["widthMm"])) > 0.05:
+                bad.append(f"板宽 {exp['widthMm']} → {bbox['width']}")
+        if exp.get("heightMm") is not None and bbox.get("height") is not None:
+            if abs(float(bbox["height"]) - float(exp["heightMm"])) > 0.05:
+                bad.append(f"板高 {exp['heightMm']} → {bbox['height']}")
+        if bad:
+            return _fail_or_warn(lock, "；".join(bad), st)
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          f"叠层 {st.get('copperLayers')} 层铜（总 {st.get('layerCount')} 层，板厚 {st.get('totalThickness')} mm）", "PCB")
+
+    if lock.type == "safety-spacing":
+        drc = pcb.get("drc") or {}
+        if not drc:
+            return EvalResult(lock.id, lock.type, lock.strength, SKIP, "没有 DRC 结果")
+        violations = drc.get("spacingViolations") or []
+        if violations:
+            return _fail_or_warn(lock, f"DRC 间距违规 {len(violations)} 条：{violations[0]}", drc)
+        return EvalResult(lock.id, lock.type, lock.strength, PASS,
+                          "DRC 未报告间距/间距类违规", "PCB")
 
     if lock.type == "trace-width":
         tw = pcb.get("traceWidth") or {}

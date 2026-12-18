@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.10.0';
+const CC_VERSION = '0.10.1';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -366,7 +366,7 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		if (!doc.locks.length) return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: '没有契约可检查' };
 
 		const snapshot: any = await withSchematicPage(async () => readParts());
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn();
 		}
 		const rows = await evalRows(doc, snapshot);
@@ -1694,11 +1694,42 @@ async function readPcbGeometry(): Promise<any> {
 	const mountingPadsAll = [...mountingPads, ...mountingFills];
 	const mounting = mountingPadsAll.map(h => h.d);
 
+	// 叠层：铜层数 + 总层数 + 板厚（mm）
+	let stackup: any = null;
+	try {
+		const st: any = await eda.pcb_Layer.getStackup();
+		const layers: any[] = (st && st.layers) || [];
+		const thickness = layers.reduce((sum, l) => sum + (Number(l.thickness) || 0), 0);
+		stackup = {
+			copperLayers: Number(await eda.pcb_Layer.getTheNumberOfCopperLayers()) || 0,
+			layerCount: layers.length,
+			totalThickness: Math.round(thickness * 100) / 100,
+			layers: layers.map(l => ({ id: l.layerId, name: l.layerName, kind: l.kind, thickness: l.thickness, material: l.material })),
+		};
+	}
+	catch { stackup = null; }
+
+	// DRC：只关心间距类违规
+	let drc: any = null;
+	try {
+		const d: any = await (eda.pcb_Drc as any).checkDetailed();
+		const violations = (d && d.violations) || [];
+		const spacing = violations.filter((v: any) => /Spacing|Clearance|间距|安全间距/i.test(String(v.ruleName || v.rule || '')));
+		drc = {
+			state: d && d.state,
+			totalCount: d && d.totalCount,
+			spacingViolations: spacing.map((v: any) => `${v.ruleName || v.rule}: ${v.explanation || v.note || ''}`.slice(0, 120)),
+		};
+	}
+	catch { drc = null; }
+
 	return {
 		project: pcbs[0].name,
 		bbox,
 		traceWidth: widths.length ? { min: Math.min(...widths), max: Math.max(...widths) } : null,
 		netLengths,
+		stackup,
+		drc,
 		mountingHoles: { count: mountingPadsAll.length, diameters: mounting, holes: mountingPadsAll },
 		counts: { components: comps.length, lines: lines.length, pads: pads.length, holes: holes.length },
 		readAt: fmtTime(nowIso()),
@@ -1771,6 +1802,12 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 			}
 		}
 		if (type === 'trace-width' && geo.traceWidth) expect = { min: geo.traceWidth.min, max: geo.traceWidth.max };
+		if (type === 'stackup' && geo.stackup) {
+			expect = { layers: geo.stackup.copperLayers, thicknessMm: geo.stackup.totalThickness };
+		}
+		if (type === 'safety-spacing') {
+			expect = { minMm: 0.2 };
+		}
 
 		if (!expect) return { ok: false, msg: `当前 PCB 没有可用于 ${type} 的几何数据` };
 
@@ -1813,6 +1850,33 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 		const target = members.map(m => m.ref).filter(Boolean).join('+');
 		const base = { lockId: lock.id, type: lock.type, target, strength: lock.strength };
 		const kindOf = (members[0]?.anchor?.fingerprint as any)?.kind;
+
+		if (lock.type === 'stackup') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const st = geo.stackup;
+			if (!st) { rows.push({ ...base, status: 'SKIP', detail: 'PCB 缺少叠层数据' }); continue; }
+			const exp: any = lock.expect || {};
+			const bad: string[] = [];
+			const wantLayers = exp.layers ?? exp.copperLayers;
+			if (wantLayers != null && Number(st.copperLayers) !== Number(wantLayers)) bad.push(`铜层数 ${wantLayers} → ${st.copperLayers}`);
+			if (exp.thicknessMm != null && st.totalThickness != null && Math.abs(Number(st.totalThickness) - Number(exp.thicknessMm)) > 0.05) bad.push(`板厚 ${exp.thicknessMm} → ${st.totalThickness} mm`);
+			rows.push(bad.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: bad.join('，') }
+				: { ...base, status: 'PASS', detail: `叠层 ${st.copperLayers} 层铜（总 ${st.layerCount} 层，板厚 ${st.totalThickness} mm）` });
+			continue;
+		}
+
+		if (lock.type === 'safety-spacing') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			if (!geo.drc) { rows.push({ ...base, status: 'SKIP', detail: '没有 DRC 结果' }); continue; }
+			const v: string[] = geo.drc.spacingViolations || [];
+			rows.push(v.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `DRC 间距违规 ${v.length} 条：${v[0]}` }
+				: { ...base, status: 'PASS', detail: 'DRC 未报告间距类违规' });
+			continue;
+		}
 
 		if (lock.type === 'length-budget') {
 			const geo = snapshot.pcb;
@@ -2078,7 +2142,7 @@ export async function checkContract(): Promise<void> {
 		}
 
 		const snapshot: any = await withSchematicPage(async () => readParts());
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn();
 		}
 		const rows = await evalRows(doc, snapshot);
