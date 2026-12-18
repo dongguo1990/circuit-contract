@@ -424,8 +424,8 @@
             },
             "expect": {
               "nets": [
-                "I2S0_SDI0",
-                "LCD1_BL_PWM15_M2"
+                "DDR_CH0_DM1_B",
+                "DDR_CH0_DQ14_B"
               ],
               "toleranceMm": 5
             }
@@ -1188,6 +1188,139 @@
           }
         ]
       }
+    },
+    {
+      "id": "LK-0019",
+      "type": "diff-pair",
+      "title": "PCB diff-pair",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "members": [
+          "PI6C_05_CLK0N",
+          "PI6C_05_CLK0P"
+        ],
+        "maxSkewMil": 10
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T12:48:55.196Z",
+        "note": "演示：diff-pair",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "members": [
+                "PI6C_05_CLK0N",
+                "PI6C_05_CLK0P"
+              ],
+              "maxSkewMil": 10
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "LK-0020",
+      "type": "geometry-budget",
+      "title": "PCB geometry-budget",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "maxViaCount": 3825,
+        "maxLengthMil": 197268
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T12:48:57.137Z",
+        "note": "演示：geometry-budget",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "maxViaCount": 3825,
+              "maxLengthMil": 197268
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "LK-0021",
+      "type": "drc-baseline",
+      "title": "PCB drc-baseline",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "maxNewViolations": 0
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T12:49:06.599Z",
+        "note": "演示：drc-baseline",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "maxNewViolations": 0
+            }
+          }
+        ]
+      }
     }
   ],
   "waivers": [],
@@ -1330,7 +1463,28 @@
       "action": "renumbered",
       "by": "system",
       "note": "自动把旧 ID 迁移为 LK-xxxx（18 条）"
+    },
+    {
+      "at": "2026-12-18T12:48:55.196Z",
+      "action": "created",
+      "lockId": "LK-0019",
+      "by": "owner",
+      "note": "PCB diff-pair：演示：diff-pair"
+    },
+    {
+      "at": "2026-12-18T12:48:57.137Z",
+      "action": "created",
+      "lockId": "LK-0020",
+      "by": "owner",
+      "note": "PCB geometry-budget：演示：geometry-budget"
+    },
+    {
+      "at": "2026-12-18T12:49:06.599Z",
+      "action": "created",
+      "lockId": "LK-0021",
+      "by": "owner",
+      "note": "PCB drc-baseline：演示：drc-baseline"
     }
   ],
-  "updatedAt": "2026-12-18T12:30:09.815Z"
+  "updatedAt": "2026-12-18T12:49:41.910Z"
 }
