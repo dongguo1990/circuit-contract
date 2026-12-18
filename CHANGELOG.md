@@ -13,6 +13,14 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.14.0 · 自定义下拉替代原生 select 弹层（2026-12-18）
+
+- 反馈：闪的是**原生下拉弹层的显示范围**（列表高度/滚动范围跳动），不是数据表
+- 用自研下拉组件替换全部原生 `<select>` 弹层：按钮 + 绝对定位的列表（max-height 280px、自身滚动、选中高亮）；
+  原生 select 仍保留在 DOM（display:none）以兼容现有读 value / 派发 change 的代码
+- 动态生成的 select（编辑弹窗里的强度）由 MutationObserver 自动增强
+- 无头 Edge 自测：8 个 select 全部增强；打开列表 26 项；点 identity → 值/按钮文案更新、列表关闭、表格筛到 2 行；重开选中项 1 个；errors=[]
+
 ## v0.13.9 · 下拉打开时不再重绘表格（筛选签名 / 同内容跳过）（2026-12-18）
 
 - **实测发现**：Chromium 点开 `<select>` 时会先补发 input/change（值未变）→ 0.13.7 的 change→renderRows 仍会重建 tbody → 看到"整个 table 闪一下"
