@@ -405,12 +405,24 @@
       footer.textContent = '工程：' + (state.project || '') + ' · ' + (state.generatedAt || '') + ' · 共 ' + (state.counts.total||0) + ' 条';
     }
 
-    async function refresh() {
+    let lastStateJson = '';
+    async function refresh(fromPoll) {
       try {
-        state = await call('getPanelState');
+        if (fromPoll) {
+          const ae = document.activeElement;
+          const busy = ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName || '');
+          const modalOpen = $('mask') && $('mask').classList.contains('show');
+          if (busy || modalOpen) return;
+        }
+        const s = await call('getPanelState');
+        const js = JSON.stringify(s);
+        if (fromPoll && js === lastStateJson) return;   // 没变化不重绘，避免下拉/输入被刷新打断
+        lastStateJson = js;
+        state = s;
         renderState();
       }
       catch (e) {
+        if (fromPoll) return;
         connTag.textContent = '未连接';
         connTag.className = 'tag';
         footer.textContent = '直连失败：' + (e && e.message ? e.message : e);
@@ -814,7 +826,7 @@
     })();
 
     refresh();
-    setInterval(refresh, 5000);
+    setInterval(() => refresh(true), 5000);
   </script>
 </body>
 </html>

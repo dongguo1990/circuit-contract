@@ -13,6 +13,13 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.13.3 · 面板缓存破旧 + 轮询刷新不打断下拉（2026-12-18）
+
+- **为什么会看不到「停止扫描」/点考古没反应**：0.13.2 的 iframe HTML 已经在包里，但 webview 缓存了旧 HTML（同一 URL）→
+  改为 `/iframe/index.html?v=<版本>`，重开面板即加载新版
+- **下拉框闪一下**：面板每 5 秒 `setInterval(refresh)` 全量重绘（重建 select）→ 现在
+  ①下拉/输入框聚焦、弹窗打开时跳过轮询；②状态 JSON 未变时不重绘
+- 修复后实测：注记扫描 **37.1s**（扫 445 条文本、产出 1 条提案），取消测试 5s 后请求 → 6.37s 返回 `cancelled:true`
 ## v0.13.2 · 修复契约考古页面狂切（42×42）+ 可中止（2026-12-18）
 
 - **根因**：`scanAnnotations` 外层遍历 42 页，内部又调用 `collectTexts()`（它也会遍历全部页面）→ 42×42≈1764 次切页，

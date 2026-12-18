@@ -18,10 +18,12 @@ import type { PanelPayload } from './panel-bridge';
 
 const PANEL_ID = 'circuit-contract-panel';
 const PANEL_HTML = '/iframe/index.html';
+/** 带版本号的面板 URL：防止 webview 缓存旧 HTML，导致导入新包后看不到新按钮。 */
+const panelUrl = (): string => PANEL_HTML + '?v=' + CC_VERSION;
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.13.2';
+const CC_VERSION = '0.13.3';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -527,7 +529,7 @@ export async function openDockPanel(): Promise<void> {
 		try { await eda.sys_IFrame.closeIFrame(DOCK_ID); } catch { /* 没开过就算了 */ }
 		await new Promise(r => setTimeout(r, 120));
 
-		const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, w, h, DOCK_ID, {
+		const ok = await eda.sys_IFrame.openIFrame(panelUrl(), w, h, DOCK_ID, {
 			title: '契约 · 停靠',
 			grayscaleMask: false,
 			minimizeButton: true,
@@ -543,7 +545,7 @@ export async function openDockPanel(): Promise<void> {
 }
 
 export async function openPanel(): Promise<void> {
-	const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, 820, 560, PANEL_ID, {
+	const ok = await eda.sys_IFrame.openIFrame(panelUrl(), 820, 560, PANEL_ID, {
 		title: 'CircuitContract · 电路契约',
 		minimizeButton: true,
 		maximizeButton: true,
