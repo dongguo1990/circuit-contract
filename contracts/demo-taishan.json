@@ -1141,6 +1141,53 @@
           }
         ]
       }
+    },
+    {
+      "id": "L-mxswsf5c-1",
+      "type": "placement",
+      "title": "U48 位置",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "U48",
+        "fingerprint": {
+          "kind": "part",
+          "device": ""
+        }
+      },
+      "expect": {
+        "x": -741.3,
+        "y": -153.54,
+        "rotation": 0,
+        "tolMm": 0.5
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:32:33.840Z",
+        "note": "空间锚定：U48 位置不可移动",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "part",
+        "members": [
+          {
+            "ref": "U48",
+            "anchor": {
+              "humanRef": "U48",
+              "fingerprint": {
+                "kind": "part",
+                "device": ""
+              }
+            },
+            "expect": {
+              "x": -741.3,
+              "y": -153.54,
+              "rotation": 0,
+              "tolMm": 0.5
+            }
+          }
+        ]
+      }
     }
   ],
   "waivers": [],
@@ -1270,7 +1317,14 @@
       "lockId": "L-demo-mxsw364n-532",
       "by": "human",
       "note": "pin-assignment（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:32:34.262Z",
+      "action": "created",
+      "lockId": "L-mxswsf5c-1",
+      "by": "owner",
+      "note": "placement ×1"
     }
   ],
-  "updatedAt": "2026-12-18T11:14:06.720Z"
+  "updatedAt": "2026-12-18T11:32:34.262Z"
 }
