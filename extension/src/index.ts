@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.11.2';
+const CC_VERSION = '0.11.3';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -1797,16 +1797,23 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 			if (h > 0) {
 				const z0 = (w: number) => {
 					const wEff = Math.max(0.05, w);
-					return Math.round((87 / Math.sqrt(er + 1.41)) * Math.log(5.98 * h / (0.8 * wEff + tc)) * 10) / 10;
+					const ratio = 5.98 * h / (0.8 * wEff + tc);
+					if (ratio <= 1.05) return null;   // 微带近似不适用于过宽走线
+					return Math.round((87 / Math.sqrt(er + 1.41)) * Math.log(ratio) * 10) / 10;
 				};
-				impedance = {
-					ohm: z0(widths[0]),
-					minOhm: z0(Math.min(...widths)),
-					maxOhm: z0(Math.max(...widths)),
-					er, h, w: widths[0], t: Math.round(tc * 1000) / 1000,
-					model: 'microstrip-approx',
-					net: null,
-				};
+				const validWidths = widths.filter(w => z0(w) !== null);
+				if (validWidths.length) {
+					const zs = validWidths.map(w => z0(w) as number);
+					impedance = {
+						ohm: z0(validWidths[0]) as number,
+						minOhm: Math.min(...zs),
+						maxOhm: Math.max(...zs),
+						er, h, w: validWidths[0], t: Math.round(tc * 1000) / 1000,
+						model: 'microstrip-approx',
+						net: null,
+						validWidthCount: validWidths.length,
+					};
+				}
 			}
 		}
 	}
@@ -1867,6 +1874,18 @@ export async function getPcbGeometry(withDrc?: boolean): Promise<any> {
 /** 以当前 PCB 状态创建几何类契约（envelope / mounting-hole / trace-width）。 */
 export async function createGeometryContract(type: string, reason?: string): Promise<{ ok: boolean, msg: string }> {
 	try {
+		// 先捕获选区（读几何/切页会丢失选区）
+		let preNets: string[] = [];
+		if (type === 'length-match') {
+			try {
+				const sel = (await eda.pcb_SelectControl.getAllSelectedPrimitives()) || [];
+				const ids = new Set(sel.map((s: any) => s.getState_PrimitiveId?.()).filter(Boolean));
+				const allLines = (await eda.pcb_PrimitiveLine.getAll()) || [];
+				preNets = [...new Set(allLines.filter(l => ids.has(l.primitiveId) && l.net).map(l => String(l.net)))];
+			}
+			catch { preNets = []; }
+		}
+
 		const geo = await readPcbGeometryAndReturn({ drc: type === 'safety-spacing' });
 		if (!geo) return { ok: false, msg: '工程里没有 PCB' };
 
@@ -1913,19 +1932,10 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 			expect = { minMm: 0.2 };
 		}
 		if (type === 'length-match') {
-			// 从 PCB 选区里取网络；不足两个时退化为"最长的两个网络"
-			let nets: string[] = [];
-			try {
-				const sel = (await eda.pcb_SelectControl.getAllSelectedPrimitives()) || [];
-				const ids = new Set(sel.map((s: any) => s.getState_PrimitiveId?.()).filter(Boolean));
-				const all = (await eda.pcb_PrimitiveLine.getAll()) || [];
-				nets = [...new Set(all.filter(l => ids.has(l.primitiveId) && l.net).map(l => String(l.net)))];
-			}
-			catch { nets = []; }
-			if (nets.length < 2) {
+			if (preNets.length < 2) {
 				return { ok: false, msg: '等长组需要先选中至少 2 个网络（在 PCB 里选中相关走线）' };
 			}
-			expect = { nets, toleranceMm: 5 };
+			expect = { nets: preNets, toleranceMm: 5 };
 		}
 		if (type === 'impedance') {
 			if (!geo.impedance) return { ok: false, msg: '缺少叠层/线宽数据，无法创建阻抗契约' };
