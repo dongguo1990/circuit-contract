@@ -1,0 +1,1276 @@
+﻿{
+  "schema": "circuit-contract/contract@0.3",
+  "project": {
+    "uuid": "599bd2e2245188f4bb3564d9949840a4267b057926507c95ad17fbc5346cebe1",
+    "name": "泰山派4M（RK3588）开发板_2026-12-18"
+  },
+  "locks": [
+    {
+      "id": "L-mxsv4w07-1",
+      "type": "identity",
+      "title": "U48 identity",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "U48",
+        "stable": {
+          "uniqueId": "UNIQUEU48",
+          "primitiveId": "23d462385c091998"
+        },
+        "fingerprint": {
+          "kind": "part",
+          "device": "ESD5341N-ES",
+          "footprint": "DFN1006-2L-RD"
+        }
+      },
+      "expect": {
+        "device": "ESD5341N-ES",
+        "footprint": "DFN1006-2L-RD",
+        "supplierId": "C5199191",
+        "manufacturerId": "ESD5341N-ES"
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T10:52:16.847Z",
+        "note": "测试理由更新",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "part",
+        "members": [
+          {
+            "ref": "U48",
+            "anchor": {
+              "humanRef": "U48",
+              "stable": {
+                "uniqueId": "UNIQUEU48",
+                "primitiveId": "23d462385c091998"
+              },
+              "fingerprint": {
+                "kind": "part",
+                "device": "ESD5341N-ES",
+                "footprint": "DFN1006-2L-RD"
+              }
+            },
+            "expect": {
+              "device": "ESD5341N-ES",
+              "footprint": "DFN1006-2L-RD",
+              "supplierId": "C5199191",
+              "manufacturerId": "ESD5341N-ES"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-mxsvccle-1",
+      "type": "envelope",
+      "title": "PCB envelope",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "width": 118.75,
+        "height": 83.44,
+        "tolerance": 0.05
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T10:52:04.418Z",
+        "note": "测试：envelope 不可变更",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "width": 118.75,
+              "height": 83.44,
+              "tolerance": 0.05
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-mxsvcdng-1",
+      "type": "mounting-hole",
+      "title": "PCB mounting-hole",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "count": 10,
+        "minDiameter": 2.3,
+        "maxDiameter": 3.2,
+        "holes": [
+          {
+            "id": "693527891c13c7e5d45cdfd0451cd201",
+            "kind": "pad",
+            "x": -711.38,
+            "y": -182.04,
+            "d": 3.2
+          },
+          {
+            "id": "693527891c13c7e57d127619869b8876",
+            "kind": "pad",
+            "x": -669.38,
+            "y": -140.04,
+            "d": 3.2
+          },
+          {
+            "id": "e1355e52",
+            "kind": "pad",
+            "x": -653.04,
+            "y": -125.84,
+            "d": 2.3
+          },
+          {
+            "id": "e1355e53",
+            "kind": "pad",
+            "x": -666.18,
+            "y": -125.84,
+            "d": 2.3
+          },
+          {
+            "id": "e1355e54",
+            "kind": "pad",
+            "x": -666.18,
+            "y": -131.52,
+            "d": 2.3
+          },
+          {
+            "id": "e1355e55",
+            "kind": "pad",
+            "x": -653.04,
+            "y": -131.52,
+            "d": 2.3
+          },
+          {
+            "id": "e1356e32",
+            "kind": "pad",
+            "x": -633.53,
+            "y": -131.88,
+            "d": 2.3
+          },
+          {
+            "id": "e1356e33",
+            "kind": "pad",
+            "x": -646.63,
+            "y": -131.88,
+            "d": 2.3
+          },
+          {
+            "id": "e1356e34",
+            "kind": "pad",
+            "x": -633.53,
+            "y": -126.18,
+            "d": 2.3
+          },
+          {
+            "id": "e1356e35",
+            "kind": "pad",
+            "x": -646.63,
+            "y": -126.18,
+            "d": 2.3
+          }
+        ],
+        "tolerance": 0.5
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T10:52:05.788Z",
+        "note": "测试：mounting-hole 不可变更",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "count": 10,
+              "minDiameter": 2.3,
+              "maxDiameter": 3.2,
+              "holes": [
+                {
+                  "id": "693527891c13c7e5d45cdfd0451cd201",
+                  "kind": "pad",
+                  "x": -711.38,
+                  "y": -182.04,
+                  "d": 3.2
+                },
+                {
+                  "id": "693527891c13c7e57d127619869b8876",
+                  "kind": "pad",
+                  "x": -669.38,
+                  "y": -140.04,
+                  "d": 3.2
+                },
+                {
+                  "id": "e1355e52",
+                  "kind": "pad",
+                  "x": -653.04,
+                  "y": -125.84,
+                  "d": 2.3
+                },
+                {
+                  "id": "e1355e53",
+                  "kind": "pad",
+                  "x": -666.18,
+                  "y": -125.84,
+                  "d": 2.3
+                },
+                {
+                  "id": "e1355e54",
+                  "kind": "pad",
+                  "x": -666.18,
+                  "y": -131.52,
+                  "d": 2.3
+                },
+                {
+                  "id": "e1355e55",
+                  "kind": "pad",
+                  "x": -653.04,
+                  "y": -131.52,
+                  "d": 2.3
+                },
+                {
+                  "id": "e1356e32",
+                  "kind": "pad",
+                  "x": -633.53,
+                  "y": -131.88,
+                  "d": 2.3
+                },
+                {
+                  "id": "e1356e33",
+                  "kind": "pad",
+                  "x": -646.63,
+                  "y": -131.88,
+                  "d": 2.3
+                },
+                {
+                  "id": "e1356e34",
+                  "kind": "pad",
+                  "x": -633.53,
+                  "y": -126.18,
+                  "d": 2.3
+                },
+                {
+                  "id": "e1356e35",
+                  "kind": "pad",
+                  "x": -646.63,
+                  "y": -126.18,
+                  "d": 2.3
+                }
+              ],
+              "tolerance": 0.5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-mxsvcey4-1",
+      "type": "stackup",
+      "title": "PCB stackup",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "layers": 12,
+        "thicknessMm": 1.6
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T10:52:07.468Z",
+        "note": "测试：stackup 不可变更",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "layers": 12,
+              "thicknessMm": 1.6
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-mxsvcg32-1",
+      "type": "trace-width",
+      "title": "PCB trace-width",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "min": 0.089,
+        "max": 1.524
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T10:52:08.942Z",
+        "note": "测试：trace-width 不可变更",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "min": 0.089,
+              "max": 1.524
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-mxsvj33e-1",
+      "type": "length-match",
+      "title": "DDR 等长组（DM1/DQ14）",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "nets": [
+          "DDR_CH0_DM1_B",
+          "DDR_CH0_DQ14_B"
+        ],
+        "toleranceMm": 5
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T10:57:18.698Z",
+        "note": "演示：DDR_CH0_DM1_B 与 DDR_CH0_DQ14_B 长度差 ≤ 5mm",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "nets": [
+                "I2S0_SDI0",
+                "LCD1_BL_PWM15_M2"
+              ],
+              "toleranceMm": 5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-mxsvjhdm-1",
+      "type": "safety-spacing",
+      "title": "PCB safety-spacing",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "minMm": 0.2
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T10:57:37.210Z",
+        "note": "安规间距测试：DRC 判定",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "minMm": 0.2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsvpog7-6",
+      "type": "identity",
+      "title": "C5 同一性（仅值）",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "C5",
+        "stable": {
+          "uniqueId": "UNIQUEC5",
+          "primitiveId": "e1704"
+        },
+        "fingerprint": {
+          "kind": "part",
+          "device": "CL05A106MQ5NUNC",
+          "footprint": "C0402",
+          "value": "10uF"
+        }
+      },
+      "expect": {
+        "device": "CL05A106MQ5NUNC",
+        "footprint": "C0402",
+        "supplierId": "C15525",
+        "manufacturerId": "CL05A106MQ5NUNC",
+        "value": "10uF",
+        "params": {
+          "Tolerance": "±20%",
+          "Temperature Coefficient": "X5R"
+        },
+        "constrain": [
+          "value"
+        ]
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:02:26.311Z",
+        "note": "演示：只约束参数值（型号/封装变化不报错）",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "part",
+        "members": [
+          {
+            "ref": "C5",
+            "anchor": {
+              "humanRef": "C5",
+              "stable": {
+                "uniqueId": "UNIQUEC5",
+                "primitiveId": "e1704"
+              },
+              "fingerprint": {
+                "kind": "part",
+                "device": "CL05A106MQ5NUNC",
+                "footprint": "C0402",
+                "value": "10uF"
+              }
+            },
+            "expect": {
+              "device": "CL05A106MQ5NUNC",
+              "footprint": "C0402",
+              "supplierId": "C15525",
+              "manufacturerId": "CL05A106MQ5NUNC",
+              "value": "10uF",
+              "params": {
+                "Tolerance": "±20%",
+                "Temperature Coefficient": "X5R"
+              },
+              "constrain": [
+                "value"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsvpog8-44",
+      "type": "presence",
+      "title": "C4 必须存在",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "C4",
+        "stable": {
+          "uniqueId": "UNIQUEC4",
+          "primitiveId": "e1874"
+        },
+        "fingerprint": {
+          "kind": "part",
+          "device": "CL05A106MQ5NUNC",
+          "footprint": "C0402",
+          "value": "10uF"
+        }
+      },
+      "expect": {
+        "must": true
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:02:26.312Z",
+        "note": "演示：该器件不得被删除",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "part",
+        "members": [
+          {
+            "ref": "C4",
+            "anchor": {
+              "humanRef": "C4",
+              "stable": {
+                "uniqueId": "UNIQUEC4",
+                "primitiveId": "e1874"
+              },
+              "fingerprint": {
+                "kind": "part",
+                "device": "CL05A106MQ5NUNC",
+                "footprint": "C0402",
+                "value": "10uF"
+              }
+            },
+            "expect": {
+              "must": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsvpog8-483",
+      "type": "note",
+      "title": "注记：布局与丝印保持现状",
+      "strength": "advisory",
+      "anchor": {
+        "humanRef": "C5",
+        "stable": {
+          "uniqueId": "UNIQUEC5",
+          "primitiveId": "e1704"
+        },
+        "fingerprint": {
+          "kind": "part",
+          "device": "CL05A106MQ5NUNC",
+          "footprint": "C0402",
+          "value": "10uF"
+        }
+      },
+      "expect": {
+        "text": "演示：布局与丝印保持现状"
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:02:26.312Z",
+        "note": "演示：仅记录意图，不参与自动判定",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "part",
+        "members": [
+          {
+            "ref": "C5",
+            "anchor": {
+              "humanRef": "C5",
+              "stable": {
+                "uniqueId": "UNIQUEC5",
+                "primitiveId": "e1704"
+              },
+              "fingerprint": {
+                "kind": "part",
+                "device": "CL05A106MQ5NUNC",
+                "footprint": "C0402",
+                "value": "10uF"
+              }
+            },
+            "expect": {
+              "text": "演示：布局与丝印保持现状"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsvpog8-143",
+      "type": "relation",
+      "title": "C5 == C4",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "C5",
+        "stable": {
+          "uniqueId": "UNIQUEC5",
+          "primitiveId": "e1704"
+        },
+        "fingerprint": {
+          "kind": "part",
+          "device": "CL05A106MQ5NUNC",
+          "footprint": "C0402",
+          "value": "10uF"
+        }
+      },
+      "expect": {
+        "expr": "C5 == C4",
+        "desc": "演示：两个器件参数值相等"
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:02:26.312Z",
+        "note": "演示：C5 和 C4 的值应相等（同为 10uF）",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "set",
+        "members": [
+          {
+            "ref": "C5",
+            "anchor": {
+              "humanRef": "C5",
+              "stable": {
+                "uniqueId": "UNIQUEC5",
+                "primitiveId": "e1704"
+              },
+              "fingerprint": {
+                "kind": "part",
+                "device": "CL05A106MQ5NUNC",
+                "footprint": "C0402",
+                "value": "10uF"
+              }
+            },
+            "expect": {
+              "expr": "C5 == C4",
+              "desc": "演示：两个器件参数值相等"
+            }
+          },
+          {
+            "ref": "C4",
+            "anchor": {
+              "humanRef": "C4",
+              "stable": {
+                "uniqueId": "UNIQUEC4",
+                "primitiveId": "e1874"
+              },
+              "fingerprint": {
+                "kind": "part",
+                "device": "CL05A106MQ5NUNC",
+                "footprint": "C0402",
+                "value": "10uF"
+              }
+            },
+            "expect": {
+              "expr": "C5 == C4",
+              "desc": "演示：两个器件参数值相等"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsvpog8-441",
+      "type": "length-budget",
+      "title": "网络 VDD2H_DDR_S3 长度预算",
+      "strength": "soft",
+      "anchor": {
+        "humanRef": "VDD2H_DDR_S3",
+        "fingerprint": {
+          "kind": "net",
+          "name": "VDD2H_DDR_S3"
+        }
+      },
+      "expect": {
+        "maxMil": 15315
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:02:26.312Z",
+        "note": "演示：网络 VDD2H_DDR_S3 长度不超过 15315 mil（当前 10209.8 mil）",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "net",
+        "members": [
+          {
+            "ref": "VDD2H_DDR_S3",
+            "anchor": {
+              "humanRef": "VDD2H_DDR_S3",
+              "fingerprint": {
+                "kind": "net",
+                "name": "VDD2H_DDR_S3"
+              }
+            },
+            "expect": {
+              "maxMil": 15315
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsvpog8-431",
+      "type": "impedance",
+      "title": "PCB 特征阻抗（近似）",
+      "strength": "soft",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "ohm": 34.7,
+        "tolerance": 0.15
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:02:26.312Z",
+        "note": "演示：特征阻抗约 34.7Ω（微带近似）",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "ohm": 34.7,
+              "tolerance": 0.15
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsw3649-162",
+      "type": "topology",
+      "title": "网络 VDD_CPU_BIG1_MEM_S0 拓扑",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "VDD_CPU_BIG1_MEM_S0",
+        "fingerprint": {
+          "kind": "net",
+          "aliases": [],
+          "endpoints": [
+            [
+              "C48",
+              "2"
+            ],
+            [
+              "C49",
+              "2"
+            ],
+            [
+              "U139",
+              "N21"
+            ],
+            [
+              "U139",
+              "M21"
+            ],
+            [
+              "L3",
+              "2"
+            ],
+            [
+              "C232",
+              "2"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "allowAddedPins": false,
+        "allowRemovedPins": false
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:12:55.737Z",
+        "note": "演示：网络 VDD_CPU_BIG1_MEM_S0 的连接集合不得变化",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "net",
+        "members": [
+          {
+            "ref": "VDD_CPU_BIG1_MEM_S0",
+            "anchor": {
+              "humanRef": "VDD_CPU_BIG1_MEM_S0",
+              "fingerprint": {
+                "kind": "net",
+                "aliases": [],
+                "endpoints": [
+                  [
+                    "C48",
+                    "2"
+                  ],
+                  [
+                    "C49",
+                    "2"
+                  ],
+                  [
+                    "U139",
+                    "N21"
+                  ],
+                  [
+                    "U139",
+                    "M21"
+                  ],
+                  [
+                    "L3",
+                    "2"
+                  ],
+                  [
+                    "C232",
+                    "2"
+                  ]
+                ]
+              }
+            },
+            "expect": {
+              "allowAddedPins": false,
+              "allowRemovedPins": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsw364a-949",
+      "type": "membership",
+      "title": "网络 VDD_CPU_BIG1_MEM_S0 成员",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "VDD_CPU_BIG1_MEM_S0",
+        "fingerprint": {
+          "kind": "net",
+          "aliases": [],
+          "endpoints": [
+            [
+              "C48",
+              "2"
+            ],
+            [
+              "C49",
+              "2"
+            ],
+            [
+              "U139",
+              "N21"
+            ],
+            [
+              "U139",
+              "M21"
+            ],
+            [
+              "L3",
+              "2"
+            ],
+            [
+              "C232",
+              "2"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "pins": [
+          [
+            "C48",
+            "2"
+          ],
+          [
+            "C49",
+            "2"
+          ],
+          [
+            "U139",
+            "N21"
+          ],
+          [
+            "U139",
+            "M21"
+          ],
+          [
+            "L3",
+            "2"
+          ],
+          [
+            "C232",
+            "2"
+          ]
+        ],
+        "exact": true
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:12:55.738Z",
+        "note": "演示：网络 VDD_CPU_BIG1_MEM_S0 的成员集合不得变化（6 个端点）",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "net",
+        "members": [
+          {
+            "ref": "VDD_CPU_BIG1_MEM_S0",
+            "anchor": {
+              "humanRef": "VDD_CPU_BIG1_MEM_S0",
+              "fingerprint": {
+                "kind": "net",
+                "aliases": [],
+                "endpoints": [
+                  [
+                    "C48",
+                    "2"
+                  ],
+                  [
+                    "C49",
+                    "2"
+                  ],
+                  [
+                    "U139",
+                    "N21"
+                  ],
+                  [
+                    "U139",
+                    "M21"
+                  ],
+                  [
+                    "L3",
+                    "2"
+                  ],
+                  [
+                    "C232",
+                    "2"
+                  ]
+                ]
+              }
+            },
+            "expect": {
+              "pins": [
+                [
+                  "C48",
+                  "2"
+                ],
+                [
+                  "C49",
+                  "2"
+                ],
+                [
+                  "U139",
+                  "N21"
+                ],
+                [
+                  "U139",
+                  "M21"
+                ],
+                [
+                  "L3",
+                  "2"
+                ],
+                [
+                  "C232",
+                  "2"
+                ]
+              ],
+              "exact": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsw364h-679",
+      "type": "decoupling",
+      "title": "网络 VDD_CPU_BIG1_MEM_S0 去耦",
+      "strength": "soft",
+      "anchor": {
+        "humanRef": "VDD_CPU_BIG1_MEM_S0",
+        "fingerprint": {
+          "kind": "net",
+          "name": "VDD_CPU_BIG1_MEM_S0"
+        }
+      },
+      "expect": {
+        "minCaps": 3
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:12:55.745Z",
+        "note": "演示：VDD_CPU_BIG1_MEM_S0 至少保留 3 个去耦电容",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "net",
+        "members": [
+          {
+            "ref": "VDD_CPU_BIG1_MEM_S0",
+            "anchor": {
+              "humanRef": "VDD_CPU_BIG1_MEM_S0",
+              "fingerprint": {
+                "kind": "net",
+                "name": "VDD_CPU_BIG1_MEM_S0"
+              }
+            },
+            "expect": {
+              "minCaps": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "L-demo-mxsw364n-532",
+      "type": "pin-assignment",
+      "title": "C5 引脚归属",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "C5",
+        "fingerprint": {
+          "kind": "part",
+          "device": "CL05A106MQ5NUNC"
+        }
+      },
+      "expect": {
+        "pins": {
+          "1": "GND",
+          "2": "VDD_GPU_S0"
+        }
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-18T11:12:55.751Z",
+        "note": "演示：C5 的 2 个引脚网络归属不得变化",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "part",
+        "members": [
+          {
+            "ref": "C5",
+            "anchor": {
+              "humanRef": "C5",
+              "fingerprint": {
+                "kind": "part",
+                "device": "CL05A106MQ5NUNC"
+              }
+            },
+            "expect": {
+              "pins": {
+                "1": "GND",
+                "2": "VDD_GPU_S0"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "waivers": [],
+  "history": [
+    {
+      "at": "2026-12-18T10:46:16.328Z",
+      "action": "created",
+      "lockId": "L-mxsv4w07-1",
+      "by": "human",
+      "note": "U48 identity"
+    },
+    {
+      "at": "2026-12-18T10:52:04.418Z",
+      "action": "created",
+      "lockId": "L-mxsvccle-1",
+      "by": "owner",
+      "note": "PCB envelope：测试：envelope 不可变更"
+    },
+    {
+      "at": "2026-12-18T10:52:05.788Z",
+      "action": "created",
+      "lockId": "L-mxsvcdng-1",
+      "by": "owner",
+      "note": "PCB mounting-hole：测试：mounting-hole 不可变更"
+    },
+    {
+      "at": "2026-12-18T10:52:07.468Z",
+      "action": "created",
+      "lockId": "L-mxsvcey4-1",
+      "by": "owner",
+      "note": "PCB stackup：测试：stackup 不可变更"
+    },
+    {
+      "at": "2026-12-18T10:52:08.942Z",
+      "action": "created",
+      "lockId": "L-mxsvcg32-1",
+      "by": "owner",
+      "note": "PCB trace-width：测试：trace-width 不可变更"
+    },
+    {
+      "at": "2026-12-18T10:52:16.847Z",
+      "action": "updated",
+      "lockId": "L-mxsv4w07-1",
+      "by": "human",
+      "note": "面板编辑"
+    },
+    {
+      "at": "2026-12-18T10:57:18.698Z",
+      "action": "created",
+      "lockId": "L-mxsvj33e-1",
+      "by": "owner",
+      "note": "PCB length-match：等长组测试：I2S0_SDI0/LCD1_BL_PWM15_M2"
+    },
+    {
+      "at": "2026-12-18T10:57:37.211Z",
+      "action": "created",
+      "lockId": "L-mxsvjhdm-1",
+      "by": "owner",
+      "note": "PCB safety-spacing：安规间距测试：DRC 判定"
+    },
+    {
+      "at": "2026-12-18T11:02:26.311Z",
+      "action": "created",
+      "lockId": "L-demo-mxsvpog7-6",
+      "by": "human",
+      "note": "identity(值)（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:02:26.312Z",
+      "action": "created",
+      "lockId": "L-demo-mxsvpog8-44",
+      "by": "human",
+      "note": "presence（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:02:26.312Z",
+      "action": "created",
+      "lockId": "L-demo-mxsvpog8-483",
+      "by": "human",
+      "note": "note（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:02:26.312Z",
+      "action": "created",
+      "lockId": "L-demo-mxsvpog8-143",
+      "by": "human",
+      "note": "relation（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:02:26.312Z",
+      "action": "created",
+      "lockId": "L-demo-mxsvpog8-441",
+      "by": "human",
+      "note": "length-budget（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:02:26.313Z",
+      "action": "created",
+      "lockId": "L-demo-mxsvpog8-431",
+      "by": "human",
+      "note": "impedance（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:12:55.738Z",
+      "action": "created",
+      "lockId": "L-demo-mxsw3649-162",
+      "by": "human",
+      "note": "topology（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:12:55.738Z",
+      "action": "created",
+      "lockId": "L-demo-mxsw364a-949",
+      "by": "human",
+      "note": "membership（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:12:55.745Z",
+      "action": "created",
+      "lockId": "L-demo-mxsw364h-679",
+      "by": "human",
+      "note": "decoupling（演示集）"
+    },
+    {
+      "at": "2026-12-18T11:12:55.751Z",
+      "action": "created",
+      "lockId": "L-demo-mxsw364n-532",
+      "by": "human",
+      "note": "pin-assignment（演示集）"
+    }
+  ],
+  "updatedAt": "2026-12-18T11:14:06.720Z"
+}

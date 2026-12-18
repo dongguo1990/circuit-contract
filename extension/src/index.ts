@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.11.5';
+const CC_VERSION = '0.11.6';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -1661,7 +1661,12 @@ function evalRelationExpr(expr: string, parts: PartRec[]): { status: 'PASS' | 'F
 	try {
 		const names = Object.keys(vars);
 		const result = evaluateExpression(norm, vars);
-		const shown = names.map(n => `${n}=${vars[n]}`).join(', ');
+		const fmt = (v: number) => {
+			if (!Number.isFinite(v)) return String(v);
+			if (Math.abs(v) >= 1) return String(Number(v.toPrecision(4)));
+			return v.toExponential(2);
+		};
+		const shown = names.map(n => `${n}=${fmt(vars[n])}`).join(', ');
 		const ok = !!result;
 		return { status: ok ? 'PASS' : 'FAIL', detail: `${expr} → ${ok ? '成立' : '不成立'}（${shown}）` };
 	}
@@ -2068,8 +2073,19 @@ export async function createDemoSet(reasonPrefix = '演示：'): Promise<{ creat
 			let bestNet = '';
 			let bestCaps = 0;
 			for (const n of Object.keys(nets)) {
+				if (n === 'GND' || n === 'VCC') continue;
 				const caps = new Set((nets[n] || []).map(e => e.split('.')[0]).filter(d => /^C\d/i.test(d)));
-				if (caps.size > bestCaps) { bestCaps = caps.size; bestNet = n; }
+				// 优先电源网络上、数量适中的去耦电容（1–20）
+				if (caps.size >= 1 && caps.size <= 20 && (/VDD|VCC|3V3|1V8|5V0|S0|S3/i.test(n) || !bestNet)) {
+					if (caps.size > bestCaps) { bestCaps = caps.size; bestNet = n; }
+				}
+			}
+			if (!bestNet) {
+				for (const n of Object.keys(nets)) {
+					if (n === 'GND') continue;
+					const caps = new Set((nets[n] || []).map(e => e.split('.')[0]).filter(d => /^C\d/i.test(d)));
+					if (caps.size > bestCaps) { bestCaps = caps.size; bestNet = n; }
+				}
 			}
 			if (bestNet && bestCaps > 0) {
 				const expect = { minCaps: bestCaps };

@@ -2,6 +2,13 @@
 
 所有版本对应真实提交，可用于复盘开发过程。
 
+## v0.11.6 · 演示契约集（泰山派 17 条全 PASS）+ 数字格式（2026-12-18）
+
+- 泰山派 4M（RK3588）工程上建立 **17 条"每种类型一条"的演示契约**（见 `contracts/demo-taishan.json`），全部 PASS：
+  identity×2 / presence / note / relation / topology / membership / decoupling / pin-assignment / envelope / mounting-hole / trace-width / stackup / safety-spacing / length-match / length-budget / impedance
+- 关联性判定把代入值格式化为 4 位有效数字（`C5=1.000e-5` 之类不再显示长尾浮点）
+- 演示集 decoupling 改选"电源网络上 1–20 个去耦电容"的网络（避免选到 GND 的 671 个）
+- length-match 演示改用 DDR 等长对（DM1/DQ14，长度差 0.0mm）
 ## v0.11.5 · 面板补齐网络/引脚类判定（2026-12-18）
 
 - 面板判定新增 **membership**（网络成员集合）、**decoupling**（去耦电容数量）、**pin-assignment**（引脚归属）
