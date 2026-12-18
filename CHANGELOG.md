@@ -13,6 +13,11 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.13.4 · 修复 openIFrame 不接受查询串（改用版本化文件名）（2026-12-18）
+
+- v0.13.3 用 `/iframe/index.html?v=0.13.3` 破缓存 → openIFrame 报「扩展 IFrame 内引用的文件不存在」（按文件路径找，不认 `?query`）
+- 改为**带版本号的面板文件名**：`/iframe/panel-<版本>.html`（打包时把 iframe/index.html 复制一份）；旧 URL 不再复用缓存
+- index.html 保留（兼容）；此后每次发版需生成对应 panel-<版本>.html
 ## v0.13.3 · 面板缓存破旧 + 轮询刷新不打断下拉（2026-12-18）
 
 - **为什么会看不到「停止扫描」/点考古没反应**：0.13.2 的 iframe HTML 已经在包里，但 webview 缓存了旧 HTML（同一 URL）→

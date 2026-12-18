@@ -17,13 +17,13 @@ import { DEFAULT_LLM_CONFIG, parseViaLLM, type LlmConfig } from './llm';
 import type { PanelPayload } from './panel-bridge';
 
 const PANEL_ID = 'circuit-contract-panel';
-const PANEL_HTML = '/iframe/index.html';
-/** 带版本号的面板 URL：防止 webview 缓存旧 HTML，导致导入新包后看不到新按钮。 */
-const panelUrl = (): string => PANEL_HTML + '?v=' + CC_VERSION;
+// 注意：openIFrame 的路径按文件找，不接受 ?query（会报「引用的文件不存在」）。
+// 用带版本号的文件名来破 webview 缓存：打包时把 iframe/index.html 复制成 iframe/panel-<版本>.html。
+const PANEL_HTML = '/iframe/panel-' + CC_VERSION + '.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.13.3';
+const CC_VERSION = '0.13.4';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -529,7 +529,7 @@ export async function openDockPanel(): Promise<void> {
 		try { await eda.sys_IFrame.closeIFrame(DOCK_ID); } catch { /* 没开过就算了 */ }
 		await new Promise(r => setTimeout(r, 120));
 
-		const ok = await eda.sys_IFrame.openIFrame(panelUrl(), w, h, DOCK_ID, {
+		const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, w, h, DOCK_ID, {
 			title: '契约 · 停靠',
 			grayscaleMask: false,
 			minimizeButton: true,
@@ -545,7 +545,7 @@ export async function openDockPanel(): Promise<void> {
 }
 
 export async function openPanel(): Promise<void> {
-	const ok = await eda.sys_IFrame.openIFrame(panelUrl(), 820, 560, PANEL_ID, {
+	const ok = await eda.sys_IFrame.openIFrame(PANEL_HTML, 820, 560, PANEL_ID, {
 		title: 'CircuitContract · 电路契约',
 		minimizeButton: true,
 		maximizeButton: true,
