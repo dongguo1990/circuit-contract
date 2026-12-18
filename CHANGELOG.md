@@ -8,6 +8,13 @@
 - 高亮已锁定：遍历 42 页耗时 28.5s，在 `RK3588_POWER` 页选中 2 个被锁定器件（共 5 个被锁定对象；其余分布在其它页）
 - 演示契约集导出：`contracts/demo-taishan.json`（18 条）
 
+## v0.12.3 · 可读契约 ID + 分类补全 + 表头固定（2026-12-18）
+
+- **ID 方案落地**：新契约一律 `LK-0001` 起单调递增（不再是 `L-<base36>-1` / `L-demo-…`）；
+  新增 `renumberContracts()` 把历史契约重编号并同步 history 引用；设置页有「重编号为 LK-0001…」按钮
+- **分类 'F? · process'**：补齐 `mounting-hole / trace-width / length-match / impedance` 的
+  family/domain/appliesTo（此前不在 CONTRACT_META 中，落到兜底值）
+- **表头固定**：契约表 `thead` 改为 sticky，滚动时列名始终可见
 ## v0.12.2 · 契约详情显示修正（2026-12-18）
 
 - **修复**：整板/网络类契约详情显示"当前找不到该对象"——现在按锚点类型分别显示（整板 PCB / 网络端点数）

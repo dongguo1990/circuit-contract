@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.12.2';
+const CC_VERSION = '0.12.3';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -61,7 +61,21 @@ const CONTRACT_META: Record<string, { family: string, domain: string, appliesTo:
 	note: { family: 'F6', domain: 'process', appliesTo: 'any' },
 	claim: { family: 'F6', domain: 'process', appliesTo: 'any' },
 	relation: { family: 'F7', domain: 'electrical', appliesTo: 'sch' },
+	'mounting-hole': { family: 'F4', domain: 'mechanical', appliesTo: 'pcb' },
+	'trace-width': { family: 'F4', domain: 'layout', appliesTo: 'pcb' },
+	'length-match': { family: 'F2', domain: 'layout', appliesTo: 'pcb' },
+	impedance: { family: 'F4', domain: 'layout', appliesTo: 'pcb' },
 };
+
+/** 下一个可读契约 ID：LK-0001 起，按项目内单调递增。 */
+function nextContractId(doc: { locks: { id?: string }[] }): string {
+	let max = 0;
+	for (const l of doc.locks || []) {
+		const m = /^LK-(\d+)$/.exec(String(l.id || ''));
+		if (m) max = Math.max(max, Number(m[1]));
+	}
+	return 'LK-' + String(max + 1).padStart(4, '0');
+}
 
 function typeMeta(type: string): { family: string, domain: string, appliesTo: string } {
 	return CONTRACT_META[type] || { family: 'F?', domain: 'process', appliesTo: 'any' };
@@ -1280,7 +1294,7 @@ async function commitLocks(
 	const refsKey = members.map(m => m.ref).sort().join(',');
 
 	const lock: Lock = {
-		id: `L-${stamp}-1`,
+		id: nextContractId(doc),
 		type,
 		title: `${members.map(m => m.ref).join('+')} ${type}`,
 		strength: strengthOverride ?? (type === 'note' ? 'advisory' : 'hard'),
@@ -1912,7 +1926,7 @@ export async function createNetContract(type: string, reason?: string): Promise<
 		const doc = await loadDocAsync(info.uuid, info.name);
 		const snap = await readSnapshotAll();
 		const nets = snap.nets || {};
-		const id = `L-${Date.now().toString(36)}-1`;
+		const id = nextContractId(doc);
 		const access = currentAccess();
 		const note = (reason || '').trim() || `由当前工程创建（${type}）`;
 		const mk = (lock: Lock, type2: string): { ok: boolean, msg: string } => {
@@ -1994,7 +2008,7 @@ export async function createDemoSet(reasonPrefix = '演示：'): Promise<{ creat
 			appendHistory(doc, { action: 'created', lockId: lock.id, by: 'human', note: `${type}（演示集）` });
 			out.created.push(type);
 		};
-		const mkId = () => `L-demo-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
+		const mkId = () => nextContractId(doc);
 		const partWithValue = snap.parts.find(p => p.value && p.designator);
 		const twoSame = (() => {
 			const byVal: Record<string, PartRec[]> = {};
@@ -2262,6 +2276,34 @@ export async function selectLockedObjects(): Promise<{ ok: boolean, msg: string 
 	}
 }
 
+/** 把现有契约重编号为 LK-0001 起（按创建时间排序），并同步 history 引用。 */
+export async function renumberContracts(): Promise<{ ok: boolean, msg: string, mapping: Record<string, string> }> {
+	try {
+		const access = currentAccess();
+		if (!allowed(access.role, 'update', access.mode)) {
+			return { ok: false, msg: denyReason(access.role, 'update'), mapping: {} };
+		}
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const ordered = [...doc.locks].sort((a, b) =>
+			String(a.provenance?.at ?? '').localeCompare(String(b.provenance?.at ?? '')));
+		const mapping: Record<string, string> = {};
+		ordered.forEach((l, i) => {
+			mapping[l.id] = 'LK-' + String(i + 1).padStart(4, '0');
+		});
+		for (const l of doc.locks) l.id = mapping[l.id] || l.id;
+		for (const h of (doc.history || [])) {
+			if (h.lockId && mapping[h.lockId]) h.lockId = mapping[h.lockId];
+		}
+		appendHistory(doc, { action: 'renumbered', by: access.role, note: `契约 ID 重编号为 LK-xxxx（${doc.locks.length} 条）` });
+		const ok = await saveDoc(doc);
+		return { ok, msg: ok ? `已重编号 ${doc.locks.length} 条契约` : '保存失败', mapping };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `重编号失败：${e?.message ?? e}`, mapping: {} };
+	}
+}
+
 export async function getPcbGeometry(withDrc?: boolean): Promise<any> {
 	try {
 		return { ok: true, geometry: await readPcbGeometryAndReturn({ drc: !!withDrc }) };
@@ -2357,7 +2399,7 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 				const expect = { x: pos.x, y: pos.y, rotation: pos.rot, tolMm: 0.5 };
 				const anchor = { humanRef: ref, fingerprint: { kind: 'part', device: (readPartsOfSnapshot(ref)) || '' } as any };
 				out.push({
-					id: `L-${Date.now().toString(36)}-${out.length + 1}`, type: 'placement', title: `${ref} 位置`, strength: 'hard',
+					id: nextContractId({ locks: [...doc.locks, ...out] }), type: 'placement', title: `${ref} 位置`, strength: 'hard',
 					anchor, expect,
 					provenance: { how: 'selection', by: 'user', at: nowIso(), note: (reason || '').trim() || `位置锁定 (${pos.x}, ${pos.y}) mm`, role: currentAccess().role } as any,
 					subject: { kind: 'part', members: [{ ref, anchor, expect }] },
@@ -2386,7 +2428,7 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 			return { ok: false, msg: denyReason(access.role, 'create', 'hard') };
 		}
 
-		const id = `L-${Date.now().toString(36)}-1`;
+		const id = nextContractId(doc);
 		const lock: Lock = {
 			id,
 			type,
@@ -3378,6 +3420,7 @@ export async function selftest(designator?: string): Promise<any> {
 	createDemoSet,
 	createNetContract,
 	selectLockedObjects,
+	renumberContracts,
 	getPcbGeometry,
 	createGeometryContract,
 	runCheck,
@@ -3512,7 +3555,7 @@ export async function applyAnnotationProposals(indices?: number[]): Promise<{ ap
 	for (const idx of pick) {
 		const p = lastScan.proposals[idx];
 		if (!p) continue;
-		const id = `L-ann-${stamp}-${idx + 1}`;
+		const id = nextContractId(doc);
 		const part = { designator: p.designator };
 		const lock: Lock = {
 			id,
