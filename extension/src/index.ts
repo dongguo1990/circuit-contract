@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.11.1';
+const CC_VERSION = '0.11.2';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -367,7 +367,7 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 
 		const snapshot: any = await readSnapshotAll();
 		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance'].includes(l.type))) {
-			snapshot.pcb = await readPcbGeometryAndReturn();
+			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing') });
 		}
 		const rows = await evalRows(doc, snapshot);
 		const summary = {
@@ -1674,7 +1674,7 @@ function evalRelationExpr(expr: string, parts: PartRec[]): { status: 'PASS' | 'F
 // ---------------------------------------------------------------------------
 const MIL2MM = 0.0254;
 
-async function readPcbGeometry(): Promise<any> {
+async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 	const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
 	if (!pcbs.length) return null;
 
@@ -1767,12 +1767,20 @@ async function readPcbGeometry(): Promise<any> {
 	try {
 		const st: any = await eda.pcb_Layer.getStackup();
 		const layers: any[] = (st && st.layers) || [];
-		const thickness = layers.reduce((sum, l) => sum + (Number(l.thickness) || 0), 0);
+		// 注意：getStackup 的厚度单位是 mil，这里统一换算成 mm
+		const thicknessMil = layers.reduce((sum, l) => sum + (Number(l.thickness) || 0), 0);
 		stackup = {
 			copperLayers: Number(await eda.pcb_Layer.getTheNumberOfCopperLayers()) || 0,
 			layerCount: layers.length,
-			totalThickness: Math.round(thickness * 100) / 100,
-			layers: layers.map(l => ({ id: l.layerId, name: l.layerName, kind: l.kind, thickness: l.thickness, material: l.material })),
+			totalThickness: Math.round(thicknessMil * MIL2MM * 100) / 100,
+			layers: layers.map(l => ({
+				id: l.layerId,
+				name: l.layerName,
+				kind: l.kind,
+				thickness: Math.round((Number(l.thickness) || 0) * MIL2MM * 1000) / 1000,
+				permittivity: l.permittivity,
+				material: l.material,
+			})),
 		};
 	}
 	catch { stackup = null; }
@@ -1804,9 +1812,9 @@ async function readPcbGeometry(): Promise<any> {
 	}
 	catch { impedance = null; }
 
-	// DRC：只关心间距类违规
+	// DRC：只关心间距类违规（大板 DRC 较慢，仅在需要时读取）
 	let drc: any = null;
-	try {
+	if (opts && opts.drc) try {
 		const d: any = await (eda.pcb_Drc as any).checkDetailed();
 		const violations = (d && d.violations) || [];
 		const spacing = violations.filter((v: any) => /Spacing|Clearance|间距|安全间距/i.test(String(v.ruleName || v.rule || '')));
@@ -1833,8 +1841,8 @@ async function readPcbGeometry(): Promise<any> {
 }
 
 /** 读几何后切回原理图，避免把用户留在 PCB。 */
-async function readPcbGeometryAndReturn(): Promise<any> {
-	const geo = await readPcbGeometry();
+async function readPcbGeometryAndReturn(opts?: { drc?: boolean }): Promise<any> {
+	const geo = await readPcbGeometry(opts);
 	try {
 		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
 		if (pages.length) {
@@ -1847,9 +1855,9 @@ async function readPcbGeometryAndReturn(): Promise<any> {
 	return geo;
 }
 
-export async function getPcbGeometry(): Promise<any> {
+export async function getPcbGeometry(withDrc?: boolean): Promise<any> {
 	try {
-		return { ok: true, geometry: await readPcbGeometryAndReturn() };
+		return { ok: true, geometry: await readPcbGeometryAndReturn({ drc: !!withDrc }) };
 	}
 	catch (e: any) {
 		return { ok: false, msg: `读取 PCB 几何失败：${e?.message ?? e}` };
@@ -1859,7 +1867,7 @@ export async function getPcbGeometry(): Promise<any> {
 /** 以当前 PCB 状态创建几何类契约（envelope / mounting-hole / trace-width）。 */
 export async function createGeometryContract(type: string, reason?: string): Promise<{ ok: boolean, msg: string }> {
 	try {
-		const geo = await readPcbGeometryAndReturn();
+		const geo = await readPcbGeometryAndReturn({ drc: type === 'safety-spacing' });
 		if (!geo) return { ok: false, msg: '工程里没有 PCB' };
 
 		let expect: any = null;
@@ -2294,7 +2302,7 @@ export async function checkContract(): Promise<void> {
 
 		const snapshot: any = await readSnapshotAll();
 		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance'].includes(l.type))) {
-			snapshot.pcb = await readPcbGeometryAndReturn();
+			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing') });
 		}
 		const rows = await evalRows(doc, snapshot);
 
