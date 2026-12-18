@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.11.3';
+const CC_VERSION = '0.11.4';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -1862,6 +1862,155 @@ async function readPcbGeometryAndReturn(opts?: { drc?: boolean }): Promise<any> 
 	return geo;
 }
 
+/** 为一组"每种类型一条"的演示补齐契约；已存在同类型则跳过。 */
+export async function createDemoSet(reasonPrefix = '演示：'): Promise<{ created: string[], skipped: string[], errors: string[] }> {
+	const out = { created: [] as string[], skipped: [] as string[], errors: [] as string[] };
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const snap = await readSnapshotAll();
+		const geo = await readPcbGeometryAndReturn({ drc: false });
+
+		const has = (type: string) => doc.locks.some(l => l.type === type);
+		const push = (lock: Lock, type: string) => {
+			doc.locks.push(lock);
+			appendHistory(doc, { action: 'created', lockId: lock.id, by: 'human', note: `${type}（演示集）` });
+			out.created.push(type);
+		};
+		const mkId = () => `L-demo-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
+		const partWithValue = snap.parts.find(p => p.value && p.designator);
+		const twoSame = (() => {
+			const byVal: Record<string, PartRec[]> = {};
+			for (const p of snap.parts) if (p.value) (byVal[p.value] = byVal[p.value] || []).push(p);
+			for (const val of Object.keys(byVal)) if (byVal[val].length >= 2) return { a: byVal[val][0], b: byVal[val][1], val };
+			return null;
+		})();
+
+		// identity（只约束 value）
+		if (!has('identity') || !doc.locks.some(l => l.type === 'identity' && (l.expect as any)?.constrain)) {
+			if (partWithValue) {
+				const m = memberOf(partWithValue, 'identity', '', { constrain: ['value'] });
+				push({
+					id: mkId(), type: 'identity', title: `${partWithValue.designator} 同一性（仅值）`, strength: 'hard',
+					anchor: m.anchor, expect: m.expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}只约束参数值（型号/封装变化不报错）`, role: currentAccess().role } as any,
+					subject: { kind: 'part', members: [m] },
+				}, 'identity(值)');
+			}
+			else out.errors.push('没有带参数值的器件，跳过 identity(值)');
+		}
+		else out.skipped.push('identity(值)');
+
+		// presence
+		if (!has('presence')) {
+			const p1 = snap.parts.find(p => p.designator && p.designator !== partWithValue?.designator) || snap.parts[0];
+			if (p1) {
+				const m = memberOf(p1, 'presence', '', undefined);
+				m.expect = { must: true };
+				push({
+					id: mkId(), type: 'presence', title: `${p1.designator} 必须存在`, strength: 'hard',
+					anchor: m.anchor, expect: m.expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}该器件不得被删除`, role: currentAccess().role } as any,
+					subject: { kind: 'part', members: [m] },
+				}, 'presence');
+			}
+		}
+		else out.skipped.push('presence');
+
+		// note
+		if (!has('note')) {
+			const p2 = partWithValue || snap.parts[0];
+			const m = p2 ? memberOf(p2, 'note', '', undefined) : null;
+			if (m) m.expect = { text: `${reasonPrefix}布局与丝印保持现状` };
+			push({
+				id: mkId(), type: 'note', title: '注记：布局与丝印保持现状', strength: 'advisory',
+				anchor: m ? m.anchor : { humanRef: 'PCB', fingerprint: { kind: 'board', name: 'PCB' } as any },
+				expect: { text: `${reasonPrefix}布局与丝印保持现状` },
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}仅记录意图，不参与自动判定`, role: currentAccess().role } as any,
+				subject: m ? { kind: 'part', members: [m] } : undefined,
+			}, 'note');
+		}
+		else out.skipped.push('note');
+
+		// relation（两个同值器件相等）
+		if (!has('relation')) {
+			if (twoSame) {
+				const ma = memberOf(twoSame.a, 'relation', '', { expr: `${twoSame.a.designator} == ${twoSame.b.designator}`, desc: reasonPrefix + '两个器件参数值相等' });
+				const mb = memberOf(twoSame.b, 'relation', '', { expr: `${twoSame.a.designator} == ${twoSame.b.designator}`, desc: reasonPrefix + '两个器件参数值相等' });
+				push({
+					id: mkId(), type: 'relation', title: `${twoSame.a.designator} == ${twoSame.b.designator}`, strength: 'hard',
+					anchor: ma.anchor, expect: ma.expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}${twoSame.a.designator} 和 ${twoSame.b.designator} 的值应相等（同为 ${twoSame.val}）`, role: currentAccess().role } as any,
+					subject: { kind: 'set', members: [ma, mb] },
+				}, 'relation');
+			}
+			else out.errors.push('没有两个同值器件，跳过 relation');
+		}
+		else out.skipped.push('relation');
+
+		// topology（选一个端点适中的网络）
+		if (!has('topology')) {
+			const nets = snap.nets || {};
+			const pickNet = Object.keys(nets).find(n => nets[n].length >= 2 && nets[n].length <= 8 && n !== 'GND' && n !== 'VCC');
+			if (pickNet) {
+				const endpoints = nets[pickNet].map(ep => { const i = ep.lastIndexOf('.'); return i > 0 ? [ep.slice(0, i), ep.slice(i + 1)] : [ep, '']; });
+				const anchor = { humanRef: pickNet, fingerprint: { kind: 'net', aliases: [], endpoints } as any };
+				push({
+					id: mkId(), type: 'topology', title: `网络 ${pickNet} 拓扑`, strength: 'hard',
+					anchor, expect: { allowAddedPins: false, allowRemovedPins: false },
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}网络 ${pickNet} 的连接集合不得变化`, role: currentAccess().role } as any,
+					subject: { kind: 'net', members: [{ ref: pickNet, anchor, expect: { allowAddedPins: false, allowRemovedPins: false } }] },
+				}, 'topology');
+			}
+			else out.errors.push('没有合适的网络，跳过 topology');
+		}
+		else out.skipped.push('topology');
+
+		// length-budget（选一条有走线长度的网络，上限设为当前 1.5 倍）
+		if (!has('length-budget')) {
+			const lens: Record<string, number> = (geo && geo.netLengths) || {};
+			const pickLenNet = Object.keys(lens).filter(n => n !== 'GND' && n !== 'VCC' && lens[n] > 50).sort((a, b) => lens[b] - lens[a])[0]
+				|| Object.keys(lens).find(n => lens[n] > 0);
+			if (pickLenNet) {
+				const lenMil = lens[pickLenNet];
+				const anchor = { humanRef: pickLenNet, fingerprint: { kind: 'net', name: pickLenNet } as any };
+				push({
+					id: mkId(), type: 'length-budget', title: `网络 ${pickLenNet} 长度预算`, strength: 'soft',
+					anchor, expect: { maxMil: Math.ceil(lenMil * 1.5) },
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}网络 ${pickLenNet} 长度不超过 ${Math.ceil(lenMil * 1.5)} mil（当前 ${lenMil} mil）`, role: currentAccess().role } as any,
+					subject: { kind: 'net', members: [{ ref: pickLenNet, anchor, expect: { maxMil: Math.ceil(lenMil * 1.5) } }] },
+				}, 'length-budget');
+			}
+			else out.errors.push('没有带长度的网络，跳过 length-budget');
+		}
+		else out.skipped.push('length-budget');
+
+		// impedance（用当前估算值）
+		if (!has('impedance')) {
+			if (geo && geo.impedance) {
+				const expect = { ohm: geo.impedance.ohm, tolerance: 0.15 };
+				const anchor = { humanRef: 'PCB', fingerprint: { kind: 'board', name: geo.project || 'PCB' } as any };
+				push({
+					id: mkId(), type: 'impedance', title: 'PCB 特征阻抗（近似）', strength: 'soft',
+					anchor, expect,
+					provenance: { how: 'selection', by: 'user', at: nowIso(), note: `${reasonPrefix}特征阻抗约 ${geo.impedance.ohm}Ω（微带近似）`, role: currentAccess().role } as any,
+					subject: { kind: 'board', members: [{ ref: 'PCB', anchor, expect }] },
+				}, 'impedance');
+			}
+			else out.errors.push('缺少叠层/线宽，跳过 impedance');
+		}
+		else out.skipped.push('impedance');
+
+		const ok = await saveDoc(doc);
+		if (!ok) out.errors.push('保存失败（扩展存储与镜像均不可写）');
+		return out;
+	}
+	catch (e: any) {
+		out.errors.push(String(e?.message ?? e));
+		return out;
+	}
+}
+
 export async function getPcbGeometry(withDrc?: boolean): Promise<any> {
 	try {
 		return { ok: true, geometry: await readPcbGeometryAndReturn({ drc: !!withDrc }) };
@@ -2167,7 +2316,28 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			continue;
 		}
 
-		// part / set：逐个成员判定，取最差状态
+		if (lock.type === 'presence') {
+			const p0 = members[0];
+			const hit = p0 ? snapshot.parts.find(x => x.designator === p0.ref) : undefined;
+			const must = (lock.expect as any)?.must !== false;
+			if (must && hit) { rows.push({ ...base, status: 'PASS', detail: `${p0.ref} 存在（${hit.device}${hit.value ? '，' + hit.value : ''}）` }); continue; }
+			if (!must && !hit) { rows.push({ ...base, status: 'PASS', detail: `${p0.ref} 已按要求移除` }); continue; }
+			rows.push({ ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: must ? `${p0.ref} 不存在` : `${p0.ref} 仍存在，应被移除` });
+			continue;
+		}
+
+		if (lock.type === 'note') {
+			const text0 = String((lock.expect as any)?.text || '').slice(0, 80);
+			rows.push({ ...base, status: 'PASS', detail: `注记：${text0}` });
+			continue;
+		}
+
+		if (!['identity'].includes(lock.type)) {
+			rows.push({ ...base, status: 'SKIP', detail: `该类型（${lock.type}）由引擎判定（CLI: cc check），面板暂不判定` });
+			continue;
+		}
+
+		// identity：逐个成员判定，取最差状态
 		let hasUnresolved = false;
 		let hasFail = false;
 		let hasWarn = false;
@@ -2846,6 +3016,7 @@ export async function selftest(designator?: string): Promise<any> {
 	setLlmConfig,
 	parseRelationSmart,
 	refreshSnapshot,
+	createDemoSet,
 	getPcbGeometry,
 	createGeometryContract,
 	runCheck,

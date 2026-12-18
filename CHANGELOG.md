@@ -2,6 +2,12 @@
 
 所有版本对应真实提交，可用于复盘开发过程。
 
+## v0.11.4 · 演示契约集 + presence/note 判定 + 未实现类型 SKIP（2026-12-18）
+
+- 新增 `createDemoSet()`：为"每种可用类型建一条"补齐 identity(值) / presence / note / relation / topology / length-budget / impedance
+- 面板判定新增 presence（存在/不存在）与 note（展示注记文本）明确分支；
+- **未由面板实现的类型**（membership/decoupling/pin-assignment/module 等）现在明确 SKIP 并提示"由引擎判定（CLI: cc check）"，不再误报 PASS
+- 泰山派 v0.11.3 实测：阻抗正值（63.6/34.7Ω）、等长组可创建并判定（长度差 81.4mm > 5mm → FAIL）、安规间距（DRC）PASS、几何读取 1.2s
 ## v0.11.3 · 阻抗线宽过滤 + 等长组选区捕获（2026-12-18）
 
 - **修复**：微带近似在走线过宽时算出负数阻抗（泰山派 1.524mm 线 → -24.8Ω）→ 过滤 w 过大（5.98h/(0.8w+t) ≤ 1.05）的线宽
