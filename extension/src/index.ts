@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.13.1';
+const CC_VERSION = '0.13.2';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -3835,6 +3835,7 @@ export async function selftest(designator?: string): Promise<any> {
 	setLlmConfig,
 	parseRelationSmart,
 	refreshSnapshot,
+	cancelScan,
 	createDemoSet,
 	createNetContract,
 	selectLockedObjects,
@@ -3912,8 +3913,17 @@ function toPartLite(c: any): PartLite {
 }
 
 /** 扫描注记并生成提案（只读）。 */
-export async function scanAnnotations(): Promise<ScanResult> {
+export let scanCancelRequested = false;
+
+/** 请求停止正在进行的注记扫描（当前页完成后生效）。 */
+export function cancelScan(): { ok: boolean, msg: string } {
+	scanCancelRequested = true;
+	return { ok: true, msg: '已请求停止扫描（当前页完成即停）' };
+}
+
+async function scanAnnotations(): Promise<ScanResult> {
 	const result: ScanResult = { scanned: 0, proposals: [], dropped: [] };
+	scanCancelRequested = false;
 	const info = await projectInfo();
 
 	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
@@ -3922,12 +3932,20 @@ export async function scanAnnotations(): Promise<ScanResult> {
 
 	try {
 		for (const pg of pages) {
+			if (scanCancelRequested) { (result as any).cancelled = true; break; }
 			try {
 				const tab = await eda.dmt_EditorControl.openDocument(pg.uuid);
 				await eda.dmt_EditorControl.activateDocument(tab);
 				await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
 
-				const texts = await collectTexts();
+				// 只读当前页的文本（不要调用 collectTexts：它会再遍历所有页面）
+				const rawTexts = (await eda.sch_PrimitiveText.getAll()) || [];
+				const texts: { page: string, primitiveId: string, text: string, x?: number, y?: number }[] = [];
+				for (const tt of rawTexts as any[]) {
+					const text = String(tt.content ?? '').trim();
+					if (!text) continue;
+					texts.push({ page: pg.name, primitiveId: tt.primitiveId, text, x: tt.x, y: tt.y });
+				}
 				const comps = await eda.sch_PrimitiveComponent.getAll();
 				const parts = (comps || []).filter((c: any) => c.componentType === 'part').map(toPartLite);
 				result.scanned += texts.length;

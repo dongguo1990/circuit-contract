@@ -131,6 +131,7 @@
         <input type="text" id="newReason" placeholder="理由（可空）" style="flex:1;min-width:120px" />
         <button class="act primary" id="btnAdd">新增自选中 <span id="selCount">0</span></button>
         <button class="act" id="btnMine">契约考古…</button>
+        <button class="act" id="btnMineCancel">停止扫描</button>
         <button class="act" id="btnSelectLocked">高亮已锁定</button>
         <button class="act" id="btnRefresh">刷新</button>
       </div>
@@ -626,11 +627,22 @@
       catch (e) { toast('高亮失败：' + (e && e.message ? e.message : e)); }
     });
 
-    $('btnMine').addEventListener('click', async () => {
+    $('btnMineCancel').addEventListener('click', async () => {
       try {
+        const r = await call('cancelScan');
+        toast(r.msg);
+      }
+      catch (e) { toast('停止失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnMine').addEventListener('click', async () => {
+      const cancelBtn = $('btnMineCancel');
+      try {
+        if (cancelBtn) cancelBtn.style.display = '';
+        toast('正在扫描注记…可点「停止扫描」中止');
         const res = await call('scanAnnotations');
         const list = (res && res.proposals) || [];
-        if (!list.length) { toast('没有扫描到可用的注记提案'); return; }
+        if (!list.length) { toast(res && res.cancelled ? '已停止扫描' : '没有扫描到可用的注记提案'); return; }
 
         const rowsHtml = list.map((p, i) =>
           '<label class="small" style="display:flex;gap:6px;align-items:flex-start;margin:4px 0">'
@@ -647,6 +659,7 @@
         });
       }
       catch (e) { toast('考古失败：' + (e && e.message ? e.message : e)); }
+      finally { if (cancelBtn) cancelBtn.style.display = 'none'; }
     });
 
     $('btnSaveLlm').addEventListener('click', async () => {
