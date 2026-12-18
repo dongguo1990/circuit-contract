@@ -8,6 +8,14 @@
 - 高亮已锁定：遍历 42 页耗时 28.5s，在 `RK3588_POWER` 页选中 2 个被锁定器件（共 5 个被锁定对象；其余分布在其它页）
 - 演示契约集导出：`contracts/demo-taishan.json`（18 条）
 
+## v0.13.0 · 契约着色（网络颜色持久标记）+ 再补 5 类判定（2026-12-18）
+
+- **契约着色**：`applyContractColors()` 按检查结果给契约涉及的网络上色（红=Fail/未解析，橙=Warn，绿=Pass），
+  颜色写入 PCB 数据（持久可见，关闭重开仍在）；`clearContractColors()` 还原原始颜色；设置页有按钮
+- **新增 5 类判定（面板）**：interface（连接器引脚定义）、power-tree（电源轨存在）、module（成员存在）、
+  attested（人证戳展示）、claim（知识断言展示）
+- 面板类型下拉新增这 5 类，新增自选中按当前工程自动创建（连接器/电源网/器件等）
+- 至此面板可判定 **29 类里的 27 类**；仍 SKIP：sequencing（需上电时序数据）、keepout（需区域图元）、bom（需价格/库存）、erc-baseline（无 ERC API）
 ## v0.12.6 · 权限守卫补全（2026-12-18）
 
 - 泰山派实测协作模式：agent 全拒、reviewer 只能批准、designer 不能删/不能 hard、owner 全通 —— 通过

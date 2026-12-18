@@ -21,7 +21,7 @@ const PANEL_HTML = '/iframe/index.html';
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.12.6';
+const CC_VERSION = '0.13.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -2016,6 +2016,85 @@ export async function createNetContract(type: string, reason?: string): Promise<
 			return mk(lock, type);
 		}
 
+		if (type === 'interface') {
+			// 找一个连接器（J/CN/CON 前缀）且有 ≥2 个引脚
+			const pinNet: Record<string, string> = {};
+			for (const [n, eps] of Object.entries(nets)) for (const e of (eps as string[])) pinNet[e] = n;
+			let conn = '';
+			let pins: Record<string, string> = {};
+			for (const p of snap.parts) {
+				if (!/^(J|CN|CON)\d/i.test(p.designator)) continue;
+				const mine: Record<string, string> = {};
+				for (const key of Object.keys(pinNet)) {
+					const [r, pin] = key.split('.');
+					if (r === p.designator) mine[pin] = pinNet[key];
+				}
+				if (Object.keys(mine).length >= 2) { conn = p.designator; pins = mine; break; }
+			}
+			if (!conn) return { ok: false, msg: '没有找到带引脚定义的连接器' };
+			const expect = { connector: conn, pins };
+			const anchor = { humanRef: conn, fingerprint: { kind: 'part', device: snap.parts.find(pp => pp.designator === conn)?.device || '' } as any };
+			const lock: Lock = {
+				id, type, title: `${conn} 接口定义`, strength: 'hard',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'part', members: [{ ref: conn, anchor, expect }] },
+			};
+			return mk(lock, type);
+		}
+
+		if (type === 'power-tree') {
+			const rails = Object.keys(nets).filter(n => /VCC|VDD|3V3|1V8|5V0/i.test(n)).slice(0, 5);
+			if (!rails.length) return { ok: false, msg: '没有识别到电源网络' };
+			const expect = { rails };
+			const anchor = { humanRef: 'PCB', fingerprint: { kind: 'board', name: 'PCB' } as any };
+			const lock: Lock = {
+				id, type, title: '电源树', strength: 'hard',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'board', members: [{ ref: 'PCB', anchor, expect }] },
+			};
+			return mk(lock, type);
+		}
+
+		if (type === 'module') {
+			const members = snap.parts.slice(0, 5).map(p => p.designator).filter(Boolean);
+			if (!members.length) return { ok: false, msg: '工程里没有器件' };
+			const expect = { members };
+			const anchor = { humanRef: 'PCB', fingerprint: { kind: 'board', name: 'PCB' } as any };
+			const lock: Lock = {
+				id, type, title: '模块完整性', strength: 'hard',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'board', members: [{ ref: 'PCB', anchor, expect }] },
+			};
+			return mk(lock, type);
+		}
+
+		if (type === 'attested') {
+			const expect = { by: access.role === 'owner' ? 'owner' : access.role, ...(reason ? { note: reason } : {}) };
+			const anchor = { humanRef: 'PCB', fingerprint: { kind: 'board', name: 'PCB' } as any };
+			const lock: Lock = {
+				id, type, title: '已验证戳', strength: 'attested',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'board', members: [{ ref: 'PCB', anchor, expect }] },
+			};
+			return mk(lock, type);
+		}
+
+		if (type === 'claim') {
+			const expect = { assert: (reason || '').trim() || '知识包断言（待补充）' };
+			const anchor = { humanRef: 'PCB', fingerprint: { kind: 'board', name: 'PCB' } as any };
+			const lock: Lock = {
+				id, type, title: expect.assert.slice(0, 30), strength: 'advisory',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'board', members: [{ ref: 'PCB', anchor, expect }] },
+			};
+			return mk(lock, type);
+		}
+
 		return { ok: false, msg: `不支持的自动创建类型：${type}` };
 	}
 	catch (e: any) {
@@ -2382,6 +2461,124 @@ export async function renumberContracts(): Promise<{ ok: boolean, msg: string, m
 	}
 	catch (e: any) {
 		return { ok: false, msg: `重编号失败：${e?.message ?? e}`, mapping: {} };
+	}
+}
+
+const NET_COLOR_KEY = 'cc:netcolors:';
+
+/** 契约涉及的网络（用于着色/高亮）。 */
+function netsOfLock(lock: Lock): string[] {
+	const exp: any = lock.expect || {};
+	const out = new Set<string>();
+	const kind = (lock.anchor?.fingerprint as any)?.kind;
+	if (kind === 'net' && lock.anchor?.humanRef) out.add(lock.anchor.humanRef);
+	if (Array.isArray(exp.nets)) for (const n of exp.nets) out.add(String(n));
+	if (Array.isArray(exp.members)) for (const n of exp.members) {
+		// diff-pair: members 是网络名；identity: 是对象——只取网络类
+		if (lock.type === 'diff-pair') out.add(String(n));
+	}
+	if (Array.isArray(exp.rails)) for (const n of exp.rails) out.add(String(n));
+	if (exp.pins && typeof exp.pins === 'object' && !Array.isArray(exp.pins)) {
+		for (const v of Object.values(exp.pins)) if (typeof v === 'string' && v) out.add(v);
+	}
+	if (lock.type === 'interface' && exp.pins && typeof exp.pins === 'object') {
+		for (const v of Object.values(exp.pins)) if (typeof v === 'string' && v) out.add(v);
+	}
+	return [...out];
+}
+
+function colorOfStatus(status: string): { r: number, g: number, b: number, alpha: number } {
+	if (status === 'FAIL' || status === 'UNRESOLVED') return { r: 255, g: 60, b: 60, alpha: 255 };
+	if (status === 'WARN') return { r: 255, g: 170, b: 0, alpha: 255 };
+	return { r: 0, g: 170, b: 90, alpha: 255 };
+}
+
+/** 按契约检查结果给涉及的网络上色（持久化到 PCB 数据；可用 clearContractColors 还原）。 */
+export async function applyContractColors(): Promise<{ ok: boolean, msg: string, colored?: number }> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		if (!doc.locks.length) return { ok: false, msg: '没有契约可着色' };
+
+		const snapshot: any = await readSnapshotAll();
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'placement'].includes(l.type))) {
+			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
+		}
+		const rows = await evalRows(doc, snapshot);
+		const rank: Record<string, number> = { FAIL: 4, UNRESOLVED: 3, WARN: 2, PASS: 1, SKIP: 0 };
+		const worst: Record<string, string> = {};
+		for (const row of rows) {
+			const lock = doc.locks.find(l => l.id === row.lockId);
+			if (!lock) continue;
+			for (const net of netsOfLock(lock)) {
+				if (!worst[net] || (rank[row.status] ?? 0) > (rank[worst[net]] ?? 0)) worst[net] = row.status;
+			}
+		}
+		const nets = Object.keys(worst);
+		if (!nets.length) return { ok: false, msg: '契约里没有涉及网络（可着色的只有网络类契约）' };
+
+		// 切到 PCB 才能操作网络颜色
+		const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+		if (!pcbs.length) return { ok: false, msg: '工程里没有 PCB' };
+		const tab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+		await eda.dmt_EditorControl.activateDocument(tab);
+		await eda.dmt_EditorControl.waitForDocumentReady(tab, 5000);
+
+		// 记录原始颜色（只记第一次，避免清除时丢失原值）
+		let saved: Record<string, any> = {};
+		try {
+			const raw = eda.sys_Storage.getExtensionUserConfig(NET_COLOR_KEY + info.uuid);
+			if (raw) saved = typeof raw === 'string' ? JSON.parse(raw) : raw;
+		}
+		catch { saved = {}; }
+
+		let changed = 0;
+		for (const net of nets) {
+			if (!saved[net]) {
+				let orig: any = null;
+				try { orig = await eda.pcb_Net.getNetColor(net); } catch { orig = null; }
+				saved[net] = orig || null;
+			}
+			const ok = await eda.pcb_Net.setNetColor(net, colorOfStatus(worst[net]));
+			if (ok) changed++;
+		}
+		try { await eda.sys_Storage.setExtensionUserConfig(NET_COLOR_KEY + info.uuid, saved); } catch { /* ignore */ }
+		return { ok: true, msg: `已按检查结果给 ${changed} 个网络上色（红=Fail/未解析，橙=Warn，绿=Pass）`, colored: changed };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `着色失败：${e?.message ?? e}` };
+	}
+}
+
+/** 还原 applyContractColors 修改过的网络颜色。 */
+export async function clearContractColors(): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const info = await projectInfo();
+		let saved: Record<string, any> = {};
+		try {
+			const raw = eda.sys_Storage.getExtensionUserConfig(NET_COLOR_KEY + info.uuid);
+			if (raw) saved = typeof raw === 'string' ? JSON.parse(raw) : raw;
+		}
+		catch { saved = {}; }
+		const nets = Object.keys(saved);
+		if (!nets.length) return { ok: true, msg: '没有需要还原的网络颜色' };
+
+		const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+		if (!pcbs.length) return { ok: false, msg: '工程里没有 PCB' };
+		const tab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+		await eda.dmt_EditorControl.activateDocument(tab);
+		await eda.dmt_EditorControl.waitForDocumentReady(tab, 5000);
+
+		let restored = 0;
+		for (const net of nets) {
+			const ok = await eda.pcb_Net.setNetColor(net, saved[net] || null);
+			if (ok) restored++;
+		}
+		try { await eda.sys_Storage.setExtensionUserConfig(NET_COLOR_KEY + info.uuid, {}); } catch { /* ignore */ }
+		return { ok: true, msg: `已还原 ${restored} 个网络的原始颜色` };
+	}
+	catch (e: any) {
+		return { ok: false, msg: `还原失败：${e?.message ?? e}` };
 	}
 }
 
@@ -3581,6 +3778,8 @@ export async function selftest(designator?: string): Promise<any> {
 	createNetContract,
 	selectLockedObjects,
 	renumberContracts,
+	applyContractColors,
+	clearContractColors,
 	getPcbGeometry,
 	createGeometryContract,
 	runCheck,

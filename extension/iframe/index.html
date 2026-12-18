@@ -109,6 +109,11 @@
           <option value="topology">网络拓扑 topology</option>
           <option value="decoupling">去耦电容 decoupling</option>
           <option value="pin-assignment">引脚归属 pin-assignment</option>
+          <option value="interface">接口定义 interface</option>
+          <option value="power-tree">电源树 power-tree</option>
+          <option value="module">模块完整性 module</option>
+          <option value="attested">已验证戳 attested</option>
+          <option value="claim">知识断言 claim</option>
           <option value="stackup">板框叠层 stackup</option>
           <option value="safety-spacing">安规间距 safety-spacing</option>
           <option value="length-match">等长组 length-match</option>
@@ -231,6 +236,13 @@
       </div>
 
       <div class="card">
+        <div class="row"><span>契约着色</span>
+          <span>
+            <button class="act" id="btnColor">按结果给网络上色</button>
+            <button class="act" id="btnColorClear">还原网络颜色</button>
+          </span></div>
+        <div class="small">红=Fail/未解析，橙=Warn，绿=Pass；只给契约涉及的网络上色。颜色会写入 PCB，可一键还原。</div>
+
         <div class="row"><span>PCB 几何</span><button class="act" id="btnGeo">读取几何…</button></div>
         <div class="row"><span>原理图快照</span><button class="act" id="btnRefreshSnap">刷新快照…</button></div>
         <div class="small">多页工程首次读取较慢（逐页打开）；之后的检查会复用 5 分钟内的快照。</div>
@@ -537,7 +549,7 @@
       };
       try {
         const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'placement', 'diff-pair', 'geometry-budget', 'drc-baseline'];
-        const netTypes = ['membership', 'topology', 'decoupling', 'pin-assignment'];
+        const netTypes = ['membership', 'topology', 'decoupling', 'pin-assignment', 'interface', 'power-tree', 'module', 'attested', 'claim'];
         const r = geoTypes.includes(opts.type)
           ? await call('createGeometryContract', opts.type, opts.reason)
           : netTypes.includes(opts.type)
@@ -666,6 +678,23 @@
         toast(r.msg || '已刷新快照');
       }
       catch (e) { toast('刷新快照失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnColor').addEventListener('click', async () => {
+      try {
+        const r = await call('applyContractColors');
+        toast(r.msg);
+        await refresh();
+      }
+      catch (e) { toast('着色失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnColorClear').addEventListener('click', async () => {
+      try {
+        const r = await call('clearContractColors');
+        toast(r.msg);
+      }
+      catch (e) { toast('还原失败：' + (e && e.message ? e.message : e)); }
     });
 
     $('btnGeo').addEventListener('click', async () => {
