@@ -13,6 +13,16 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.13.7 · 下拉框不再闪：筛选事件只重画数据行（2026-12-18）
+
+- **根因**：筛选控件绑了 `input` → `renderState()`（全量渲染：给 llm 输入框/角色下拉等**重新赋 .value**，并重建表格）；
+  点开下拉时触发的事件导致控件被重新赋值 → 下拉闪/关
+- 拆分 `renderRows()`（只按筛选条件重画 tbody 数据行）：
+  文本筛选 input → renderRows；下拉筛选只在 **change**（真正选定）→ renderRows；筛选/清空不再调 renderState
+- 顺带修复：`myRole` 的 change 监听器原本写在 renderState 里 → 每次渲染都重复绑一次（解绑并移到初始化一次）
+- 自测（无头 Edge + 真实面板 HTML + 真实 getPanelState 快照）：
+  `afterInput rows=26 (before 26)`（input 不再重建）、`afterChange rows=2`（选 identity 后正确筛出 2 条）、`errors=[]`；
+  考古点击仍正常（scanCalls=1、toast 提示、按钮状态正确）
 ## v0.13.6 · 修复 toast 未定义导致考古点击无反应 + 去掉轮询（下拉闪烁）（2026-12-18）
 
 - **根因**：面板脚本从始至终**没有定义 `toast()`**（只定义了 setStatus）。点「契约考古…」时第一句 `toast('正在扫描注记…')` 抛 ReferenceError
