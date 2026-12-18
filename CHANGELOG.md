@@ -8,6 +8,11 @@
 - 高亮已锁定：遍历 42 页耗时 28.5s，在 `RK3588_POWER` 页选中 2 个被锁定器件（共 5 个被锁定对象；其余分布在其它页）
 - 演示契约集导出：`contracts/demo-taishan.json`（18 条）
 
+### 泰山派 4M 实测（v0.13.1，2026-12-18）
+
+- 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
+- 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
+- 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
 ## v0.13.1 · 修复 v0.13.0 缺失的 5 类面板判定（2026-12-18）
 
 - **修复**：v0.13.0 打包源码里 interface/power-tree/module/attested/claim 的判定分支**没有真正写进去**（脚本报成功但源码未变），
