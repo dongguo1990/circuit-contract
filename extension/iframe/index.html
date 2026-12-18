@@ -378,12 +378,13 @@
         && (!f.domain || l.domain === f.domain)
         && (!f.applies || l.appliesTo === f.applies));
 
+      let rowsHtml;
       if (!all.length) {
-        lockRows.innerHTML = '<tr><td colspan="8" class="empty">还没有契约：在原理图选中对象后点「新增自选中」</td></tr>';
+        rowsHtml = '<tr><td colspan="8" class="empty">还没有契约：在原理图选中对象后点「新增自选中」</td></tr>';
       } else if (!locks.length) {
-        lockRows.innerHTML = '<tr><td colspan="8" class="empty">没有符合筛选条件的契约</td></tr>';
+        rowsHtml = '<tr><td colspan="8" class="empty">没有符合筛选条件的契约</td></tr>';
       } else {
-        lockRows.innerHTML = locks.map(l =>
+        rowsHtml = locks.map(l =>
           '<tr data-id="' + esc(l.id) + '">'
           + '<td><code>' + esc(l.id) + '</code></td>'
           + '<td>' + esc(l.type) + '</td>'
@@ -399,8 +400,20 @@
           + '<button class="act danger" data-del="' + esc(l.id) + '">删除</button></td>'
           + '</tr>').join('');
       }
+      // 内容没变就不动 DOM（避免无意义的整表重绘/闪烁）
+      if (rowsHtml !== lastRowsHtml) {
+        lastRowsHtml = rowsHtml;
+        lockRows.innerHTML = rowsHtml;
+      }
       footer.textContent = '工程：' + (state.project || '') + ' · ' + (state.generatedAt || '') + ' · 共 ' + (state.counts.total||0) + ' 条';
+      lastRenderedSig = filterSig();
     }
+
+    function filterSig() {
+      return ['fId','fType','fTarget','fStrength','fHow','fReason','fDomain','fApplies'].map(id => $(id) ? $(id).value : '').join('\u0001');
+    }
+    let lastRenderedSig = '';
+    let lastRowsHtml = '';
 
 
     let lastStateJson = '';
@@ -535,14 +548,15 @@
       }
       catch (e) { toast('设置角色失败：' + (e && e.message ? e.message : e)); }
     });
+    // Chromium 在点开 <select> 时也会先补发 input/change（值没变）→ 不能见事件就重画表格。
+    // 只有筛选签名真的变化才 renderRows；否则跳过（避免打开下拉时整个表格闪一下）。
     ['fId', 'fTarget', 'fReason'].forEach(id => {
       const el = $(id);
-      if (el) el.addEventListener('input', renderRows);
+      if (el) el.addEventListener('input', () => { if (filterSig() !== lastRenderedSig) renderRows(); });
     });
-    // 下拉框只在真正选定(change)后重画数据行；不在 input 时全量 renderState（会重设控件值→下拉闪/关）
     ['fType', 'fStrength', 'fHow', 'fDomain', 'fApplies'].forEach(id => {
       const el = $(id);
-      if (el) el.addEventListener('change', renderRows);
+      if (el) el.addEventListener('change', () => { if (filterSig() !== lastRenderedSig) renderRows(); });
     });
     $('btnClearFilters').addEventListener('click', () => {
       ['fId', 'fTarget', 'fReason'].forEach(id => { const el = $(id); if (el) el.value = ''; });

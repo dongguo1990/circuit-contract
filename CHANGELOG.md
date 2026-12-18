@@ -13,6 +13,12 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.13.9 · 下拉打开时不再重绘表格（筛选签名 / 同内容跳过）（2026-12-18）
+
+- **实测发现**：Chromium 点开 `<select>` 时会先补发 input/change（值未变）→ 0.13.7 的 change→renderRows 仍会重建 tbody → 看到"整个 table 闪一下"
+- 新增 `filterSig()` + `lastRenderedSig`：筛选值真变了才 renderRows
+- renderRows 再比对最终的 rows HTML：与上次相同则**不动 DOM**（彻底避免无意义重绘）
+- CDP 无头实测：真实鼠标点击「类型」→ 0 次表格 DOM 变更；手动派发无变化 change → 0 次；真正把类型设为 identity → 表格更新为 2 条（1 次变更）
 ## v0.13.7 · 下拉框不再闪：筛选事件只重画数据行（2026-12-18）
 
 - **根因**：筛选控件绑了 `input` → `renderState()`（全量渲染：给 llm 输入框/角色下拉等**重新赋 .value**，并重建表格）；
