@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.16.0';
+const CC_VERSION = '0.17.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -398,7 +398,7 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		if (!doc.locks.length) return { ok: false, at: fmtTime(nowIso()), rows: [], summary: {}, msg: '没有契约可检查' };
 
 		const snapshot: any = await readSnapshotAll();
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'keepout'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
 		const rows = await evalRows(doc, snapshot);
@@ -2013,8 +2013,28 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 	}
 	catch { drc = null; }
 
+	// 区域图元（禁布/约束区）——keepout 契约用
+	let regionList: any[] = [];
+	try {
+		const regs = (await eda.pcb_PrimitiveRegion.getAll()) || [];
+		regionList = regs.map((r: any) => {
+			let rt: any = null;
+			try { rt = r.getState_RuleType(); } catch { rt = null; }
+			if (Array.isArray(rt)) rt = rt[0];
+			let nm = '';
+			try { nm = String(r.getState_RegionName() || ''); } catch { nm = ''; }
+			let lay: any = null;
+			try { lay = r.getState_Layer(); } catch { lay = null; }
+			let polyLen = 0;
+			try { const cp = r.getState_ComplexPolygon(); polyLen = cp && cp.polygon ? cp.polygon.length : 0; } catch { polyLen = 0; }
+			return { id: r.getState_PrimitiveId ? r.getState_PrimitiveId() : '', name: nm, type: rt == null ? null : Number(rt), layer: lay, polyLen };
+		});
+	}
+	catch { regionList = []; }
+
 	return {
 		project: pcbs[0].name,
+		regions: regionList,
 		bbox,
 		traceWidth: widths.length ? { min: Math.min(...widths), max: Math.max(...widths) } : null,
 		netLengths,
@@ -2613,7 +2633,7 @@ export async function applyContractColors(): Promise<{ ok: boolean, msg: string,
 		if (!doc.locks.length) return { ok: false, msg: '没有契约可着色' };
 
 		const snapshot: any = await readSnapshotAll();
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'placement'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'keepout', 'placement'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
 		const rows = await evalRows(doc, snapshot);
@@ -2802,6 +2822,13 @@ export async function createGeometryContract(type: string, reason?: string): Pro
 			appendHistory(doc, { action: 'created', lockId: out[0].id, by: currentAccess().role, note: `placement ×${out.length}` });
 			const ok = await saveDoc(doc);
 			return { ok, msg: ok ? `已创建 ${out.length} 条空间锚定契约` : '保存失败' };
+		}
+
+		if (type === 'keepout') {
+			const regs: any[] = geo.regions || [];
+			let pick = regs.find(r => r.name && r.type === 2) || regs.find(r => r.name && r.type === 5) || regs.find(r => r.name);
+			if (!pick) return { ok: false, msg: '没有带名称的禁布/约束区域' };
+			expect = { region: pick.name, ruleType: pick.type };
 		}
 
 		if (type === 'impedance') {
@@ -3213,6 +3240,27 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			continue;
 		}
 
+		if (lock.type === 'keepout') {
+			const geo = snapshot.pcb;
+			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const regs: any[] = geo.regions || [];
+			const exp: any = lock.expect || {};
+			const want = String(exp.region || exp.regionName || '').trim();
+			if (!want) { rows.push({ ...base, status: 'SKIP', detail: 'expect.region（区域名称）为空' }); continue; }
+			const hit = regs.find(r => r.name === want || r.id === want);
+			if (!hit) {
+				rows.push({ ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `找不到区域 ${want}（可能被删除或改名）` });
+				continue;
+			}
+			if (exp.ruleType != null && Number(hit.type) !== Number(exp.ruleType)) {
+				rows.push({ ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `区域 ${hit.name} 规则类型 ${exp.ruleType} → ${hit.type}` });
+				continue;
+			}
+			const typeName: Record<string, string> = { 2: '禁止元件', 5: '禁止布线', 6: '禁止填充', 7: '禁止铺铜', 8: '禁止内电层', 9: '约束区域' };
+			rows.push({ ...base, status: 'PASS', detail: `区域 ${hit.name} 存在（${typeName[String(hit.type)] || ('规则 ' + hit.type)}，层 ${hit.layer}，${hit.polyLen} 个顶点）；未做几何侵入分析` });
+			continue;
+		}
+
 		if (kindOf === 'net') {
 			const r = resolveNet(lock, snapshot.nets);
 			if (!r.target) {
@@ -3401,7 +3449,7 @@ export async function checkContract(): Promise<void> {
 		}
 
 		const snapshot: any = await readSnapshotAll();
-		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline'].includes(l.type))) {
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'keepout'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
 		const rows = await evalRows(doc, snapshot);

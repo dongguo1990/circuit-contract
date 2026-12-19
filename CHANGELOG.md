@@ -20,6 +20,14 @@
 - 26 条仍全 PASS（PASS 26 / WARN 0 / FAIL 0 / UNRESOLVED 0 / SKIP 0）
 - getLockDetail U48 current 与旧快照一致（device/footprint/supplierId/manufacturerId/value/params/uniqueId）；**primitiveId 为空**（网表不含图元 id，仅详情内部字段，不影响判定）
 
+## v0.17.0 · keepout 禁布/约束区判定（PCB 区域图元）（2026-12-19）
+
+- 发现 API：`eda.pcb_PrimitiveRegion.getAll()` 可读 PCB 区域图元（泰山派上有 **672** 个：禁止元件 3、禁止布线 3、禁止填充 1、禁止铺铜 656、约束区域 9）
+- 几何读取新增 `regions`（id/name/type/layer/polyLen）；`readPcbGeometry` 触发条件列表加入 keepout
+- 判定：`expect.region`（区域名或 id）必须存在 + 可选 `ruleType` 比对 → PASS/FAIL；说明里写明"未做几何侵入分析"
+- 面板类型下拉新增「禁布/约束区 keepout」，createGeometryContract('keepout') 自动挑一个有名字的禁止元件/布线区
+- 仍 SKIP：sequencing / bom / erc-baseline（3 类）
+
 ## v0.16.0 · 快照走整工程网表（不再逐页切）+ PCB 几何缓存（2026-12-19）
 
 - **冷读提速**：`readSnapshotAll()` 先用 `sch_Netlist.getNetlist()`（一次拿全工程 1497 器件 + 引脚网络），

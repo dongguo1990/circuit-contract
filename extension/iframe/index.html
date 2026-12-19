@@ -133,6 +133,7 @@
           <option value="diff-pair">差分对 diff-pair</option>
           <option value="geometry-budget">几何预算 geometry-budget</option>
           <option value="drc-baseline">DRC 基线 drc-baseline</option>
+          <option value="keepout">禁布/约束区 keepout</option>
           <option value="note">注记 note</option>
         </select>
         <select id="newStrength">
@@ -599,7 +600,7 @@
         expr: $('newExpr').value,
       };
       try {
-        const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'placement', 'diff-pair', 'geometry-budget', 'drc-baseline'];
+        const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'placement', 'diff-pair', 'geometry-budget', 'drc-baseline', 'keepout'];
         const netTypes = ['membership', 'topology', 'decoupling', 'pin-assignment', 'interface', 'power-tree', 'module', 'attested', 'claim'];
         const r = geoTypes.includes(opts.type)
           ? await call('createGeometryContract', opts.type, opts.reason)
