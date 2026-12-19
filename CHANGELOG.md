@@ -13,6 +13,16 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+## v0.16.0 · 快照走整工程网表（不再逐页切）+ PCB 几何缓存（2026-12-19）
+
+- **冷读提速**：`readSnapshotAll()` 先用 `sch_Netlist.getNetlist()`（一次拿全工程 1497 器件 + 引脚网络），
+  不再逐页 open/activate（42 页×~1s）→ 原本 28–53s；网表读失败才回退逐页读
+  - 器件字段：DeviceName→device、FootprintName→footprint、Supplier Part/Manufacturer Part→料号、Value、Unique ID、按 pickParams 取参数
+- **几何/DRC 缓存**：`readPcbGeometryAndReturn()` 结果按工程缓存 5 分钟（与快照同 TTL）；带 DRC 的缓存只给需要 DRC 的调用用
+  → 5 分钟内重复检查不再每次花 ~1.2s（无 DRC）/ ~18s（DRC）重读
+- `refreshSnapshot()` 同时清空快照与几何缓存
+- 待实测：导入后验证 26 条仍全 PASS（字段与旧快照是否一致）
+
 ## v0.15.1 · 修复报告未写入文件（projectFolder 未 await）（2026-12-18）
 
 - v0.15.0 的 exportCheckReport 把 async `projectFolder()` 当字符串用（Promise 为 truthy）→ 路径变成 `[object Promise]/…` → 保存失败 → 提示"未设置工程目录"

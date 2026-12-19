@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.15.1';
+const CC_VERSION = '0.16.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -913,21 +913,74 @@ function pickParams(other: any): Record<string, string> {
 const snapshotCache: { at: number, uuid: string, parts: PartRec[], nets: Record<string, string[]> } = {
 	at: 0, uuid: '', parts: [], nets: {},
 };
+const SNAP_TTL = 5 * 60 * 1000;
+/** PCB 几何（含按需的 DRC）缓存：与快照同一 TTL；refreshSnapshot 一并清空。 */
+const geoCache: { at: number, uuid: string, drc: boolean, geo: any } = { at: 0, uuid: '', drc: false, geo: null };
 
 /** 手动失效快照缓存（编辑后想立刻看到新数据时调用）。 */
 export async function refreshSnapshot(): Promise<{ ok: boolean, msg: string }> {
 	snapshotCache.at = 0;
 	snapshotCache.uuid = '';
-	return { ok: true, msg: '已清空快照缓存，下一次检查会重新读取全部原理图页' };
+	geoCache.at = 0; geoCache.uuid = ''; geoCache.geo = null; geoCache.drc = false;
+	return { ok: true, msg: '已清空快照与 PCB 几何缓存，下一次检查会重新读取' };
+}
+
+/** 直接从整工程网表构造器件/网络快照（不必逐页切换文档，冷启动从 ~40s 降到 <1s）。 */
+async function readSnapshotFromNetlist(): Promise<{ parts: PartRec[], nets: Record<string, string[]> } | null> {
+	try {
+		const raw: any = await eda.sch_Netlist.getNetlist();
+		const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+		const comps = parsed && parsed.components ? parsed.components : null;
+		if (!comps) return null;
+		const parts: PartRec[] = [];
+		const nets: Record<string, string[]> = {};
+		for (const uid of Object.keys(comps)) {
+			const c: any = comps[uid];
+			const pr: any = c.props || {};
+			const des = String(pr.Designator || '').trim();
+			if (!des) continue;
+			parts.push({
+				designator: des,
+				uniqueId: String(pr['Unique ID'] || ''),
+				primitiveId: '',
+				device: String(pr.DeviceName || ''),
+				footprint: String(pr.FootprintName || ''),
+				supplierId: String(pr['Supplier Part'] || ''),
+				manufacturerId: String(pr['Manufacturer Part'] || ''),
+				value: String(pr.Value ?? ''),
+				params: pickParams(pr),
+			});
+			const pins: any = c.pinInfoMap || {};
+			for (const pn of Object.keys(pins)) {
+				const net = pins[pn].net;
+				if (!net) continue;
+				(nets[net] = nets[net] || []).push(`${des}.${pins[pn].number || pn}`);
+			}
+		}
+		if (!parts.length) return null;
+		return { parts, nets };
+	}
+	catch { return null; }
 }
 
 async function readSnapshotAll(): Promise<{ parts: PartRec[], nets: Record<string, string[]> }> {
 	const info = await projectInfo();
-	const CACHE_TTL = 5 * 60 * 1000;
+	const CACHE_TTL = SNAP_TTL;
 	if (snapshotCache.uuid === info.uuid && snapshotCache.at && Date.now() - snapshotCache.at < CACHE_TTL) {
 		return { parts: snapshotCache.parts, nets: snapshotCache.nets };
 	}
 
+	// 快路径：整工程网表一次拿全（器件型号/封装/料号/参数 + 引脚网络），不切页
+	const fast = await readSnapshotFromNetlist();
+	if (fast && fast.parts.length) {
+		snapshotCache.at = Date.now();
+		snapshotCache.uuid = info.uuid;
+		snapshotCache.parts = fast.parts;
+		snapshotCache.nets = fast.nets;
+		return fast;
+	}
+
+	// 兜底：逐页读（网表 API 不可用时）
 	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
 	if (!pages.length) throw new Error('工程里没有原理图页');
 
@@ -1977,6 +2030,12 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 
 /** 读几何后切回原理图，避免把用户留在 PCB。 */
 async function readPcbGeometryAndReturn(opts?: { drc?: boolean }): Promise<any> {
+	const wantDrc = !!(opts && opts.drc);
+	let cacheUuid = '';
+	try { cacheUuid = (await projectInfo()).uuid; } catch { cacheUuid = ''; }
+	if (cacheUuid && geoCache.uuid === cacheUuid && geoCache.at && Date.now() - geoCache.at < SNAP_TTL && (!wantDrc || geoCache.drc)) {
+		return geoCache.geo;
+	}
 	const geo = await readPcbGeometry(opts);
 	try {
 		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
@@ -1987,6 +2046,12 @@ async function readPcbGeometryAndReturn(opts?: { drc?: boolean }): Promise<any> 
 		}
 	}
 	catch { /* 切不回去也不影响已读到的数据 */ }
+	try {
+		const u = cacheUuid || (await projectInfo()).uuid;
+		geoCache.at = Date.now(); geoCache.uuid = u;
+		geoCache.drc = wantDrc;
+		geoCache.geo = geo;
+	} catch { /* 缓存失败不影响返回 */ }
 	return geo;
 }
 

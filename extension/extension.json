@@ -3,7 +3,7 @@
 	"uuid": "c7a1e5f2b9d34a6e8f0b1c2d3e4f5a6b",
 	"displayName": "电路契约 CircuitContract",
 	"description": "把设计意图变成可执行契约：改版后判定有没有改坏、坏在哪。",
-	"version": "0.15.1",
+	"version": "0.16.0",
 	"publisher": "",
 	"engines": {
 		"eda": "^3.2.0"
