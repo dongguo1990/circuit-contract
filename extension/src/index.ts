@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.18.0';
+const CC_VERSION = '0.19.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -391,6 +391,24 @@ export async function deleteLock(id: string): Promise<{ ok: boolean, msg: string
 }
 
 /** 面板：运行检查并返回结构化结果。 */
+/** 读一次原理图 ERC（eda.sch_Drc.check 详细模式）；全工程范围，返回计数与规则分布。 */
+async function readErcSummary(): Promise<{ total: number, errors: number, warns: number, rules: Record<string, number>, at: string } | null> {
+	try {
+		const list: any = await eda.sch_Drc.check(true, false, true);
+		if (!Array.isArray(list)) return null;
+		let errors = 0, warns = 0;
+		const rules: Record<string, number> = {};
+		for (const v of list) {
+			const ty = String(v && v.type || '');
+			if (ty === 'warn') warns++; else errors++;
+			const r = String(v && v.rule || '?');
+			rules[r] = (rules[r] || 0) + 1;
+		}
+		return { total: list.length, errors, warns, rules, at: nowIso() };
+	}
+	catch { return null; }
+}
+
 export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalRow[], summary: Record<string, number>, msg?: string }> {
 	try {
 		const info = await projectInfo();
@@ -401,6 +419,7 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'keepout'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
+		if (doc.locks.some(l => l.type === 'erc-baseline')) snapshot.erc = await readErcSummary();
 		const rows = await evalRows(doc, snapshot);
 		const summary = {
 			PASS: rows.filter(r => r.status === 'PASS').length,
@@ -2085,7 +2104,7 @@ export async function createNetContract(type: string, reason?: string): Promise<
 		const nets = snap.nets || {};
 		const id = nextContractId(doc);
 		const access = currentAccess();
-		const effStrength = type === 'decoupling' ? 'soft' : 'hard';
+		const effStrength = ['decoupling', 'bom', 'erc-baseline'].includes(type) ? 'soft' : 'hard';
 		if (!allowed(access.role, 'create', access.mode, effStrength)) {
 			return { ok: false, msg: denyReason(access.role, 'create', effStrength) };
 		}
@@ -2144,6 +2163,20 @@ export async function createNetContract(type: string, reason?: string): Promise<
 				anchor, expect,
 				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
 				subject: { kind: 'part', members: [{ ref: targetRef, anchor, expect }] },
+			};
+			return mk(lock, type);
+		}
+
+		if (type === 'erc-baseline') {
+			const erc = await readErcSummary();
+			if (!erc) return { ok: false, msg: 'ERC 不可用（sch_Drc.check 失败）' };
+			const expect = { baselineCount: erc.total, baselineErrors: erc.errors, maxNewViolations: 0 };
+			const anchor = { humanRef: 'PCB', fingerprint: { kind: 'board', name: 'PCB' } as any };
+			const lock: Lock = {
+				id, type, title: 'ERC 基线', strength: 'soft',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'board', members: [{ ref: 'PCB', anchor, expect }] },
 			};
 			return mk(lock, type);
 		}
@@ -2655,6 +2688,7 @@ export async function applyContractColors(): Promise<{ ok: boolean, msg: string,
 		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'keepout', 'placement'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
+		if (doc.locks.some(l => l.type === 'erc-baseline')) snapshot.erc = await readErcSummary();
 		const rows = await evalRows(doc, snapshot);
 		const rank: Record<string, number> = { FAIL: 4, UNRESOLVED: 3, WARN: 2, PASS: 1, SKIP: 0 };
 		const worst: Record<string, string> = {};
@@ -3303,6 +3337,22 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			continue;
 		}
 
+		if (lock.type === 'erc-baseline') {
+			const erc = (snapshot as any).erc;
+			if (!erc) { rows.push({ ...base, status: 'SKIP', detail: '没有 ERC 结果（sch_Drc.check 不可用或返回非数组）' }); continue; }
+			const exp: any = lock.expect || {};
+			if (exp.baselineCount == null) { rows.push({ ...base, status: 'SKIP', detail: '未设置 baselineCount（请重新创建或审批基线）' }); continue; }
+			const base = Number(exp.baselineCount);
+			const allow = Number(exp.maxNewViolations ?? 0);
+			const newCount = erc.total - base;
+			if (newCount > allow) {
+				rows.push({ ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `ERC 违规 ${erc.total} > 基线 ${base} + 允许 ${allow}（新增 ${newCount}；error ${erc.errors} / warn ${erc.warns}）` });
+				continue;
+			}
+			rows.push({ ...base, status: 'PASS', detail: `ERC 违规 ${erc.total} ≤ 基线 ${base} + 允许 ${allow}（error ${erc.errors} / warn ${erc.warns}；整工程）` });
+			continue;
+		}
+
 		if (kindOf === 'net') {
 			const r = resolveNet(lock, snapshot.nets);
 			if (!r.target) {
@@ -3494,6 +3544,7 @@ export async function checkContract(): Promise<void> {
 		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'keepout'].includes(l.type))) {
 			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
+		if (doc.locks.some(l => l.type === 'erc-baseline')) snapshot.erc = await readErcSummary();
 		const rows = await evalRows(doc, snapshot);
 
 		const pass = rows.filter(r => r.status === 'PASS').length;

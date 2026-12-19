@@ -127,6 +127,7 @@
           <option value="attested">已验证戳 attested</option>
           <option value="claim">知识断言 claim</option>
           <option value="bom">BOM/关键料 bom</option>
+          <option value="erc-baseline">ERC 基线 erc-baseline</option>
           <option value="stackup">板框叠层 stackup</option>
           <option value="safety-spacing">安规间距 safety-spacing</option>
           <option value="length-match">等长组 length-match</option>
@@ -602,7 +603,7 @@
       };
       try {
         const geoTypes = ['envelope', 'mounting-hole', 'trace-width', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'placement', 'diff-pair', 'geometry-budget', 'drc-baseline', 'keepout'];
-        const netTypes = ['membership', 'topology', 'decoupling', 'pin-assignment', 'interface', 'power-tree', 'module', 'attested', 'claim', 'bom'];
+        const netTypes = ['membership', 'topology', 'decoupling', 'pin-assignment', 'interface', 'power-tree', 'module', 'attested', 'claim', 'bom', 'erc-baseline'];
         const r = geoTypes.includes(opts.type)
           ? await call('createGeometryContract', opts.type, opts.reason)
           : netTypes.includes(opts.type)

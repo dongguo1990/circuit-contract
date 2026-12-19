@@ -27,6 +27,16 @@
 - 负例清理后：27 条全 PASS（26 + keepout）；冷检查 10.4s（新模块缓存为空），热检查 0.08s
 - 演示集 27 条 / 26 种类型
 
+## v0.19.0 · erc-baseline：原理图 ERC 基线（sch_Drc.check）（2026-12-19）
+
+- 找到了之前以为没有的 API：**`eda.sch_Drc.check(strict, userInterface, includeVerboseError)`** → 详细模式返回违规数组
+  （`{type:'warn'|'error'|'fatalError', rule, net, primitives}`）；整工程范围（与激活页无关），实测 32 条 warn / 0 error，~350ms
+- 新增 `readErcSummary()`：total / errors / warns / rules 分布；runCheck / checkContract / applyContractColors 在存在 erc-baseline 契约时挂 snapshot.erc
+- 判定：`expect.baselineCount`（基线违规数）+ `maxNewViolations`（默认 0）→ 新增违规超限 FAIL，否则 PASS（详情带 error/warn 数）
+- `createNetContract('erc-baseline')`：用当前 ERC 计数建基线（baselineCount/baselineErrors/maxNewViolations=0）；面板类型下拉新增
+- 顺带：createNetContract 的角色强度对 bom/erc-baseline 按 soft 处理（原按 hard 要求 owner）
+- **仍 SKIP 仅剩 sequencing 1 类**
+
 ## v0.18.0 · bom 弱化版判定（关键料号）（2026-12-19）
 
 - `bom` 契约（部分）：`expect.supplierId` 为 {位号: 料号} 映射 → 逐位号核对 `Supplier Part`；
