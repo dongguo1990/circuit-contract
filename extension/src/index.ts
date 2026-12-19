@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.19.1';
+const CC_VERSION = '0.19.2';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -394,7 +394,21 @@ export async function deleteLock(id: string): Promise<{ ok: boolean, msg: string
 /** 读一次原理图 ERC（eda.sch_Drc.check 详细模式）；全工程范围，返回计数与规则分布。 */
 async function readErcSummary(): Promise<{ total: number, errors: number, warns: number, rules: Record<string, number>, at: string } | null> {
 	try {
-		const list: any = await eda.sch_Drc.check(true, false, true);
+		let list: any = null;
+		try { list = await eda.sch_Drc.check(true, false, true); } catch { list = null; }
+		if (!Array.isArray(list)) {
+			// PCB 激活时 sch_Drc.check 会失败（返回非数组）→ 激活一个原理图页再试
+			try {
+				const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+				if (pages && pages.length) {
+					const tab = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
+					await eda.dmt_EditorControl.activateDocument(tab);
+					await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
+					list = await eda.sch_Drc.check(true, false, true);
+				}
+			}
+			catch { /* 仍失败则返回 null */ }
+		}
 		if (!Array.isArray(list)) return null;
 		let errors = 0, warns = 0;
 		const rules: Record<string, number> = {};

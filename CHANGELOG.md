@@ -33,6 +33,12 @@
 - 负例：baselineCount 32→31 → FAIL `ERC 违规 32 > 基线 31 + 允许 0（新增 1；error 0 / warn 32）`；汇总 PASS 28 / FAIL 1
 - 还原后：PASS 29；演示集 29 条 / 28 种类型
 
+## v0.19.2 · 修复 PCB 激活时 ERC 读取失败 → erc-baseline 变 SKIP（2026-12-19）
+
+- 最终回归发现：契约着色/还原后激活的是 PCB；此时 `sch_Drc.check(...)` 返回非数组 → readErcSummary 返回 null → LK-0029 erc-baseline 变 SKIP（28 PASS / 1 SKIP）
+- 修复：readErcSummary 先直接试 ERC；不是数组时**激活一个原理图页再试一次**（和读几何后回原理图的做法一致）
+- 回归其余通过：exportCheckReport 4608 字含 erc/bom 行；着色 25 个网络 → 还原；designer 改 hard/删除/建 hard 均被拒；恢复 mode=collaboration role=owner
+
 ## v0.19.1 · 修复 erc-baseline 判定行缺少 lockId/type（变量遮蔽）（2026-12-19）
 
 - v0.19.0 的 erc 分支里 `const base = Number(exp.baselineCount)` 遮蔽了行对象 `base` → `{...base, status}` 变成 `{status, detail}`，
