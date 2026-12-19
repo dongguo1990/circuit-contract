@@ -1725,6 +1725,51 @@
           }
         ]
       }
+    },
+    {
+      "id": "LK-0029",
+      "type": "erc-baseline",
+      "title": "ERC 基线",
+      "strength": "soft",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "baselineCount": 32,
+        "baselineErrors": 0,
+        "maxNewViolations": 0
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-19T13:06:50.677Z",
+        "note": "演示：ERC 基线（只允许 0 新增违规）",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "baselineCount": 31,
+              "baselineErrors": 0,
+              "maxNewViolations": 0
+            }
+          }
+        ]
+      }
     }
   ],
   "waivers": [],
@@ -2012,7 +2057,14 @@
       "lockId": "LK-0028",
       "by": "owner",
       "note": "bom：演示：关键料号绑定（供应商料号不可换）"
+    },
+    {
+      "at": "2026-12-19T13:06:50.677Z",
+      "action": "created",
+      "lockId": "LK-0029",
+      "by": "owner",
+      "note": "erc-baseline：演示：ERC 基线（只允许 0 新增违规）"
     }
   ],
-  "updatedAt": "2026-12-19T12:40:10.530Z"
+  "updatedAt": "2026-12-19T13:07:02.574Z"
 }

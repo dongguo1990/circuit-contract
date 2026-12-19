@@ -27,6 +27,13 @@
 - 负例清理后：27 条全 PASS（26 + keepout）；冷检查 10.4s（新模块缓存为空），热检查 0.08s
 - 演示集 27 条 / 26 种类型
 
+## v0.19.1 · 修复 erc-baseline 判定行缺少 lockId/type（变量遮蔽）（2026-12-19）
+
+- v0.19.0 的 erc 分支里 `const base = Number(exp.baselineCount)` 遮蔽了行对象 `base` → `{...base, status}` 变成 `{status, detail}`，
+  rows 里没有 lockId/type → 面板审阅表那一行的「契约」列为空，按类型筛选也筛不到
+- 改名为 `baselineN`；实测（v0.19.0）：29 条汇总全 PASS，ERC 行 detail 正确「ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）」
+- 导入 v0.19.1 后需复测负例（baselineCount 32→31 应 FAIL）
+
 ## v0.19.0 · erc-baseline：原理图 ERC 基线（sch_Drc.check）（2026-12-19）
 
 - 找到了之前以为没有的 API：**`eda.sch_Drc.check(strict, userInterface, includeVerboseError)`** → 详细模式返回违规数组

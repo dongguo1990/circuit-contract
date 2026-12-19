@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.19.0';
+const CC_VERSION = '0.19.1';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -3342,14 +3342,14 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			if (!erc) { rows.push({ ...base, status: 'SKIP', detail: '没有 ERC 结果（sch_Drc.check 不可用或返回非数组）' }); continue; }
 			const exp: any = lock.expect || {};
 			if (exp.baselineCount == null) { rows.push({ ...base, status: 'SKIP', detail: '未设置 baselineCount（请重新创建或审批基线）' }); continue; }
-			const base = Number(exp.baselineCount);
+			const baselineN = Number(exp.baselineCount);
 			const allow = Number(exp.maxNewViolations ?? 0);
-			const newCount = erc.total - base;
+			const newCount = erc.total - baselineN;
 			if (newCount > allow) {
-				rows.push({ ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `ERC 违规 ${erc.total} > 基线 ${base} + 允许 ${allow}（新增 ${newCount}；error ${erc.errors} / warn ${erc.warns}）` });
+				rows.push({ ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `ERC 违规 ${erc.total} > 基线 ${baselineN} + 允许 ${allow}（新增 ${newCount}；error ${erc.errors} / warn ${erc.warns}）` });
 				continue;
 			}
-			rows.push({ ...base, status: 'PASS', detail: `ERC 违规 ${erc.total} ≤ 基线 ${base} + 允许 ${allow}（error ${erc.errors} / warn ${erc.warns}；整工程）` });
+			rows.push({ ...base, status: 'PASS', detail: `ERC 违规 ${erc.total} ≤ 基线 ${baselineN} + 允许 ${allow}（error ${erc.errors} / warn ${erc.warns}；整工程）` });
 			continue;
 		}
 
