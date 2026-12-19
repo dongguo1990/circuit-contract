@@ -27,6 +27,15 @@
 - 负例清理后：27 条全 PASS（26 + keepout）；冷检查 10.4s（新模块缓存为空），热检查 0.08s
 - 演示集 27 条 / 26 种类型
 
+## v0.18.0 · bom 弱化版判定（关键料号）（2026-12-19）
+
+- `bom` 契约（部分）：`expect.supplierId` 为 {位号: 料号} 映射 → 逐位号核对 `Supplier Part`；
+  任何不一致/器件缺失 → FAIL（advisory → WARN）；全一致 → PASS `N 个关键料的料号一致；未校验价格/库存`
+- 若 expect 含 `maxUnitPrice` 或 `minStock` → **SKIP** 并说明「API 未提供价格/库存数据」
+- 面板类型下拉新增「BOM/关键料 bom」；createNetContract('bom') 自动取前 3 个带料号器件建契约
+- 验收表与演示脚本改写为 v0.17.0 的真实数字（131 测试、27 条、9.8s/0.57s、26 类可判）
+- 仍 SKIP：sequencing / erc-baseline（2 类）
+
 ## v0.17.0 · keepout 禁布/约束区判定（PCB 区域图元）（2026-12-19）
 
 - 发现 API：`eda.pcb_PrimitiveRegion.getAll()` 可读 PCB 区域图元（泰山派上有 **672** 个：禁止元件 3、禁止布线 3、禁止填充 1、禁止铺铜 656、约束区域 9）

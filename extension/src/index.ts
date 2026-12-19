@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.17.0';
+const CC_VERSION = '0.18.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -2148,6 +2148,25 @@ export async function createNetContract(type: string, reason?: string): Promise<
 			return mk(lock, type);
 		}
 
+		if (type === 'bom') {
+			const map: Record<string, string> = {};
+			for (const p of snap.parts) {
+				if (p.designator && p.supplierId) map[p.designator] = p.supplierId;
+				if (Object.keys(map).length >= 3) break;
+			}
+			if (!Object.keys(map).length) return { ok: false, msg: '没有带料号的器件' };
+			const first = Object.keys(map)[0];
+			const expect = { supplierId: map };
+			const anchor = { humanRef: first, fingerprint: { kind: 'part', device: snap.parts.find(pp => pp.designator === first)?.device || '' } as any };
+			const lock: Lock = {
+				id, type, title: 'BOM 关键料号', strength: 'soft',
+				anchor, expect,
+				provenance: { how: 'selection', by: 'user', at: nowIso(), note, role: access.role } as any,
+				subject: { kind: 'set', members: Object.keys(map).map(r => ({ ref: r, anchor: { humanRef: r, fingerprint: { kind: 'part' } as any }, expect: { supplierId: map[r] } })) },
+			};
+			return mk(lock, type);
+		}
+
 		if (type === 'interface') {
 			// 找一个连接器（J/CN/CON 前缀）且有 ≥2 个引脚
 			const pinNet: Record<string, string> = {};
@@ -3258,6 +3277,29 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 			}
 			const typeName: Record<string, string> = { 2: '禁止元件', 5: '禁止布线', 6: '禁止填充', 7: '禁止铺铜', 8: '禁止内电层', 9: '约束区域' };
 			rows.push({ ...base, status: 'PASS', detail: `区域 ${hit.name} 存在（${typeName[String(hit.type)] || ('规则 ' + hit.type)}，层 ${hit.layer}，${hit.polyLen} 个顶点）；未做几何侵入分析` });
+			continue;
+		}
+
+		if (lock.type === 'bom') {
+			const exp: any = lock.expect || {};
+			if (exp.maxUnitPrice != null || exp.minStock != null) {
+				rows.push({ ...base, status: 'SKIP', detail: '需要价格/库存数据（API 未提供）；当前只支持 supplierId（关键料号）校验' });
+				continue;
+			}
+			let map: Record<string, string> = {};
+			if (exp.supplierId && typeof exp.supplierId === 'object') map = exp.supplierId;
+			else if (typeof exp.supplierId === 'string' && lock.anchor.humanRef) map = { [lock.anchor.humanRef]: exp.supplierId };
+			const keys = Object.keys(map);
+			if (!keys.length) { rows.push({ ...base, status: 'SKIP', detail: 'expect.supplierId 为空（需 {位号: 料号} 映射）' }); continue; }
+			const bad: string[] = [];
+			for (const ref of keys) {
+				const hit = snapshot.parts.find(x => x.designator === ref);
+				if (!hit) { bad.push(`${ref} 不存在`); continue; }
+				if (String(hit.supplierId || '') !== String(map[ref])) bad.push(`${ref}: ${map[ref]} → ${hit.supplierId || '(空)'}`);
+			}
+			rows.push(bad.length
+				? { ...base, status: lock.strength === 'advisory' ? 'WARN' : 'FAIL', detail: `关键料号变化：${bad.join('，')}` }
+				: { ...base, status: 'PASS', detail: `${keys.length} 个关键料的料号一致（${keys.join(', ')}）；未校验价格/库存` });
 			continue;
 		}
 
