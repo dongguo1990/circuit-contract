@@ -33,6 +33,14 @@
 - 负例：baselineCount 32→31 → FAIL `ERC 违规 32 > 基线 31 + 允许 0（新增 1；error 0 / warn 32）`；汇总 PASS 28 / FAIL 1
 - 还原后：PASS 29；演示集 29 条 / 28 种类型
 
+## v0.19.3 · 修复 PCB 激活时网表快路径失效 → 冷检查 72s（0.19.2）
+
+- v0.19.2 实测（PCB 激活 → runCheck）：29 条全 PASS ✅，但耗时 **72.3 s**（正常 ~10 s）
+- 原因：PCB 激活时 `sch_Netlist.getNetlist()` 返回**空串** → readSnapshotFromNetlist 解析失败 → 回退逐页读（42 页 ≈30-40s）+ DRC
+- 新增 `ensureSchematicActive()`：无原理图激活时自动打开并激活一个原理图页；
+  readSnapshotFromNetlist 在读取前调用（若读回空串再激活重试一次）；readErcSummary 的回退也复用它
+- 预期：任意文档激活下冷检查都走网表快路径（~10s），热检查亚秒
+
 ## v0.19.2 · 修复 PCB 激活时 ERC 读取失败 → erc-baseline 变 SKIP（2026-12-19）
 
 - 最终回归发现：契约着色/还原后激活的是 PCB；此时 `sch_Drc.check(...)` 返回非数组 → readErcSummary 返回 null → LK-0029 erc-baseline 变 SKIP（28 PASS / 1 SKIP）

@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.19.2';
+const CC_VERSION = '0.19.3';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -399,13 +399,7 @@ async function readErcSummary(): Promise<{ total: number, errors: number, warns:
 		if (!Array.isArray(list)) {
 			// PCB 激活时 sch_Drc.check 会失败（返回非数组）→ 激活一个原理图页再试
 			try {
-				const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
-				if (pages && pages.length) {
-					const tab = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
-					await eda.dmt_EditorControl.activateDocument(tab);
-					await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
-					list = await eda.sch_Drc.check(true, false, true);
-				}
+				if (await ensureSchematicActive()) list = await eda.sch_Drc.check(true, false, true);
 			}
 			catch { /* 仍失败则返回 null */ }
 		}
@@ -958,10 +952,34 @@ export async function refreshSnapshot(): Promise<{ ok: boolean, msg: string }> {
 	return { ok: true, msg: '已清空快照与 PCB 几何缓存，下一次检查会重新读取' };
 }
 
+/** 确保有原理图处于激活（PCB 激活时 sch_Netlist.getNetlist() 返回空串、sch_Drc.check 返回非数组）。 */
+async function ensureSchematicActive(): Promise<boolean> {
+	try {
+		const cur = await eda.dmt_Schematic.getCurrentSchematicPageInfo();
+		if (cur && cur.uuid) return true;
+	}
+	catch { /* 当前不是原理图 */ }
+	try {
+		const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+		if (!pages || !pages.length) return false;
+		const tab = await eda.dmt_EditorControl.openDocument(pages[0].uuid);
+		await eda.dmt_EditorControl.activateDocument(tab);
+		await eda.dmt_EditorControl.waitForDocumentReady(tab, 3000);
+		return true;
+	}
+	catch { return false; }
+}
+
 /** 直接从整工程网表构造器件/网络快照（不必逐页切换文档，冷启动从 ~40s 降到 <1s）。 */
 async function readSnapshotFromNetlist(): Promise<{ parts: PartRec[], nets: Record<string, string[]> } | null> {
 	try {
-		const raw: any = await eda.sch_Netlist.getNetlist();
+		await ensureSchematicActive();
+		let raw: any = await eda.sch_Netlist.getNetlist();
+		if (!raw || (typeof raw === 'string' && raw.length < 100)) {
+			await ensureSchematicActive();
+			raw = await eda.sch_Netlist.getNetlist();
+		}
+		if (!raw) return null;
 		const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
 		const comps = parsed && parsed.components ? parsed.components : null;
 		if (!comps) return null;
