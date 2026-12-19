@@ -13,6 +13,13 @@
 - 26 条契约全 PASS（20 种类型）：interface CN2（29 引脚一致）/ power-tree（5 条电源轨存在）/ module（成员 5/5）/ attested / claim
 - 契约着色实测：8 个网络上色成功（绿），还原后 PI6C_05_CLK0P 回品红、DDR_CH0_DM1_B 回原绿、其余回 null
 - 权限测试时工程处于 collaboration + agent，新建被正确拒绝；临时切 owner 建 5 条后已切回 agent
+### 泰山派 v0.16.0 性能实测（2026-12-19）
+
+- refreshSnapshot() 后冷检查：**9.8s**（再一次 10.4s）——v0.15.1 同类冷检查 50.7s → 约 5× 提升
+- 紧接着热检查：**0.574s**（此前每次检查都重读几何/DRC，约 1.2s–20s）
+- 26 条仍全 PASS（PASS 26 / WARN 0 / FAIL 0 / UNRESOLVED 0 / SKIP 0）
+- getLockDetail U48 current 与旧快照一致（device/footprint/supplierId/manufacturerId/value/params/uniqueId）；**primitiveId 为空**（网表不含图元 id，仅详情内部字段，不影响判定）
+
 ## v0.16.0 · 快照走整工程网表（不再逐页切）+ PCB 几何缓存（2026-12-19）
 
 - **冷读提速**：`readSnapshotAll()` 先用 `sch_Netlist.getNetlist()`（一次拿全工程 1497 器件 + 引脚网络），
