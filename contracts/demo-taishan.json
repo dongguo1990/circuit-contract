@@ -1657,6 +1657,74 @@
           }
         ]
       }
+    },
+    {
+      "id": "LK-0028",
+      "type": "bom",
+      "title": "BOM 关键料号",
+      "strength": "soft",
+      "anchor": {
+        "humanRef": "C5",
+        "fingerprint": {
+          "kind": "part",
+          "device": "CL05A106MQ5NUNC"
+        }
+      },
+      "expect": {
+        "supplierId": {
+          "C5": "C15525",
+          "C6": "C23733",
+          "C7": "C76929"
+        }
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-19T12:39:58.651Z",
+        "note": "演示：关键料号绑定（供应商料号不可换）",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "set",
+        "members": [
+          {
+            "ref": "C5",
+            "anchor": {
+              "humanRef": "C5",
+              "fingerprint": {
+                "kind": "part"
+              }
+            },
+            "expect": {
+              "supplierId": "C15525"
+            }
+          },
+          {
+            "ref": "C6",
+            "anchor": {
+              "humanRef": "C6",
+              "fingerprint": {
+                "kind": "part"
+              }
+            },
+            "expect": {
+              "supplierId": "C23733"
+            }
+          },
+          {
+            "ref": "C7",
+            "anchor": {
+              "humanRef": "C7",
+              "fingerprint": {
+                "kind": "part"
+              }
+            },
+            "expect": {
+              "supplierId": "C76929"
+            }
+          }
+        ]
+      }
     }
   ],
   "waivers": [],
@@ -1937,7 +2005,14 @@
       "action": "renumbered",
       "by": "system",
       "note": "自动把旧 ID 迁移为 LK-xxxx（29 条）"
+    },
+    {
+      "at": "2026-12-19T12:39:58.652Z",
+      "action": "created",
+      "lockId": "LK-0028",
+      "by": "owner",
+      "note": "bom：演示：关键料号绑定（供应商料号不可换）"
     }
   ],
-  "updatedAt": "2026-12-19T11:43:09.275Z"
+  "updatedAt": "2026-12-19T12:40:10.530Z"
 }
