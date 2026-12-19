@@ -27,6 +27,12 @@
 - 负例清理后：27 条全 PASS（26 + keepout）；冷检查 10.4s（新模块缓存为空），热检查 0.08s
 - 演示集 27 条 / 26 种类型
 
+### 泰山派 v0.19.1 实测（ERC 基线）
+
+- 29 条全 PASS（28 种类型）；ERC 行有完整 lockId/type：LK-0029 erc-baseline `ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
+- 负例：baselineCount 32→31 → FAIL `ERC 违规 32 > 基线 31 + 允许 0（新增 1；error 0 / warn 32）`；汇总 PASS 28 / FAIL 1
+- 还原后：PASS 29；演示集 29 条 / 28 种类型
+
 ## v0.19.1 · 修复 erc-baseline 判定行缺少 lockId/type（变量遮蔽）（2026-12-19）
 
 - v0.19.0 的 erc 分支里 `const base = Number(exp.baselineCount)` 遮蔽了行对象 `base` → `{...base, status}` 变成 `{status, detail}`，
