@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.19.3';
+const CC_VERSION = '0.20.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -417,6 +417,140 @@ async function readErcSummary(): Promise<{ total: number, errors: number, warns:
 	catch { return null; }
 }
 
+/** 失败时的修复意见（按契约类型给出可操作的“改回什么”）。 */
+function repairSuggestion(lock: Lock, detail: string): string {
+	const exp: any = lock.expect || {};
+	const ms: any[] = subjectMembers(lock) as any[];
+	const m0: any = ms[0] || {};
+	const ex = m0.expect || exp;
+	const ref = ms.map(m => m.ref).filter(Boolean).join('+') || lock.anchor?.humanRef || '';
+	const kv = (o: any, keys: string[]) => keys.filter(k => o[k] != null && o[k] !== '').map(k => `${k}=${o[k]}`).join('，');
+	const pinsBrief = (p: any) => Object.entries(p || {}).slice(0, 4).map(([k, v]) => `${k}:${v}`).join('、');
+	switch (lock.type) {
+		case 'identity': return `把 ${ref} 恢复为约定：${kv(ex, ['device', 'footprint', 'supplierId', 'value'])}${ex.params && Object.keys(ex.params).length ? '，参数 ' + JSON.stringify(ex.params) : ''}；若是有意变更，请评审人「批准基线」更新。`;
+		case 'presence': return `把 ${ref} 放回原理图（位号/唯一 ID 不变）；若已决定弃用，请删除该契约或审批基线。`;
+		case 'relation': return `让表达式重新成立：${exp.expr || ''} —— 检查相关器件的值/参数是否被改，改回约定关系。`;
+		case 'topology': return `恢复网络 ${ref} 的端点集合到约定（${((lock.anchor?.fingerprint as any)?.endpoints || []).length} 个端点），按原连接改回。`;
+		case 'membership': return `恢复网络 ${ref} 的成员：${((exp.pins || []) as any[]).map(p => p.join('.')).slice(0, 4).join('、')}${((exp.pins || []) as any[]).length > 4 ? ' …' : ''}`;
+		case 'decoupling': return `给 ${ref} 补回去耦电容，至少 ${exp.minCaps} 个（现在不够）。`;
+		case 'pin-assignment': return `恢复 ${ref} 的引脚归属：${pinsBrief(exp.pins)}`;
+		case 'interface': return `恢复 ${exp.connector || ref} 的引脚定义：${pinsBrief(exp.pins)}`;
+		case 'power-tree': return `补齐电源轨：${(exp.rails || []).join('、')}（丢掉的轨要恢复）。`;
+		case 'module': return `补齐模块成员：${(exp.members || []).join('、')}。`;
+		case 'placement': return `把 ${ref} 移回 (${exp.x}, ${exp.y}) mm，旋转 ${exp.rotation ?? 0}°（容差 ${exp.tolMm ?? 0.5} mm）。`;
+		case 'envelope': return `把板框恢复为 ${exp.width} × ${exp.height} mm。`;
+		case 'mounting-hole': return `恢复安装孔 ${exp.count} 个、孔径 ${exp.minDiameter}–${exp.maxDiameter} mm，孔位回到约定（容差 ${exp.tolerance ?? 0.5} mm）。`;
+		case 'trace-width': return `把铜层线宽恢复在 ${exp.min}–${exp.max} mm 范围内。`;
+		case 'stackup': return `恢复叠层：${exp.layers ?? exp.copperLayers} 层铜，板厚 ${exp.thicknessMm} mm。`;
+		case 'safety-spacing': return `修掉 DRC 报出的间距违规（看 DRC 明细定位），恢复 0 条违规。`;
+		case 'length-match': return `调整 ${(exp.nets || []).join(' / ')} 走线，使长度差 ≤ ${exp.toleranceMm ?? 5} mm。`;
+		case 'diff-pair': return `调整 ${(exp.members || []).join(' / ')} 走线，使偏斜 ≤ ${exp.maxSkewMil ?? 50} mil。`;
+		case 'length-budget': return `把 ${ref} 走线缩短到 ≤ ${exp.maxMil} mil（或审批放宽预算）。`;
+		case 'impedance': return `调整线宽/叠层，使估算阻抗回到 ${exp.ohm}Ω 附近（±${Math.round(Number(exp.tolerance ?? 0.15) * 100)}%）。`;
+		case 'geometry-budget': return `降低超限项：过孔 ≤ ${exp.maxViaCount ?? '—'} 个，最长网络 ≤ ${exp.maxLengthMil ?? '—'} mil。`;
+		case 'drc-baseline': return `修掉新增的 DRC 违规，使总数回到基线内（允许新增 ${exp.maxNewViolations ?? 0} 条）。`;
+		case 'erc-baseline': return `修掉新增的 ERC 违规，使总数 ≤ 基线 ${exp.baselineCount} + 允许 ${exp.maxNewViolations ?? 0}。`;
+		case 'keepout': return `恢复区域「${exp.region}」及其规则类型（${exp.ruleType}）。`;
+		case 'bom': return `把 ${Object.keys(exp.supplierId || {})[0] || ref} 的供应商料号改回 ${Object.values(exp.supplierId || {})[0]}（或审批替代料）。`;
+		case 'note': case 'attested': case 'claim': return '说明型契约：不参与自动判定，无修复语义。';
+		default: return `按说明恢复被改动的项：${detail}`;
+	}
+}
+
+function drillClone<T>(x: T): T { return JSON.parse(JSON.stringify(x)); }
+
+/** 对快照做“改坏”一次（内存中的副本，不改真实工程）；返回被改动的描述，null 表示非判定型/无法构造。 */
+function mutateForDrill(lock: Lock, s: any): string | null {
+	const exp: any = lock.expect || {};
+	const ms: any[] = subjectMembers(lock) as any[];
+	const m0: any = ms[0] || {};
+	const ex0 = m0.expect || exp;
+	const ref = lock.anchor?.humanRef || (ms.map((x: any) => x.ref).filter(Boolean)[0] || '');
+	const pickPart = (d: string) => s.parts.find((p: any) => p.designator === d);
+	switch (lock.type) {
+		case 'identity': {
+			const p = pickPart(m0.ref || ref);
+			if (!p) return null;
+			const con = Array.isArray(ex0.constrain) ? ex0.constrain : null;
+			if (con && con.includes('value')) { const before = p.value; p.value = '0.001pF'; return `${p.designator} 参数值 ${before} → ${p.value}`; }
+			const beforeDev = p.device; p.device = String(ex0.device || p.device) + '-DRILL';
+			return `${p.designator} 型号 ${beforeDev} → ${p.device}`;
+		}
+		case 'presence': { const i = s.parts.findIndex((p: any) => p.designator === ref); if (i < 0) return null; s.parts.splice(i, 1); return `删除 ${ref}`; }
+		case 'relation': {
+			const ds = [...String(exp.expr || '').matchAll(/\b[A-Z]+\d+\b/g)].map(m => m[0]);
+			const target = ds[ds.length - 1] || ref;
+			const p = pickPart(target); if (!p) return null;
+			const before = p.value; p.value = '1pF'; return `把 ${target} 的值 ${before} → ${p.value}`;
+		}
+		case 'topology': case 'membership': { const net = ref; const a = s.nets[net]; if (!Array.isArray(a) || a.length < 2) return null; const removed = a.pop(); return `从网络 ${net} 移除端点 ${removed}`; }
+		case 'decoupling': { const a = s.nets[ref]; if (!Array.isArray(a)) return null; const i = a.findIndex((e: string) => /^C\d+/i.test(e)); if (i < 0) return null; const rm = a.splice(i, 1)[0]; return `移除去耦电容端点 ${rm}`; }
+		case 'pin-assignment': { const pins = exp.pins || {}; const pk = Object.keys(pins)[0]; if (!pk) return null; const ep = `${ref}.${pk}`; for (const k of Object.keys(s.nets)) { const a = s.nets[k]; const i = a.indexOf(ep); if (i >= 0) { a.splice(i, 1); return `断开 ${ep} 的 ${k} 连接`; } } return null; }
+		case 'interface': { const conn = exp.connector || ref; const pins = exp.pins || {}; const pk = Object.keys(pins)[0]; if (!pk) return null; const ep = `${conn}.${pk}`; for (const k of Object.keys(s.nets)) { const a = s.nets[k]; const i = a.indexOf(ep); if (i >= 0) { a.splice(i, 1); return `断开 ${ep} 的 ${k} 连接`; } } return null; }
+		case 'power-tree': { const rails = exp.rails || []; if (!rails.length) return null; const r = rails[0]; delete s.nets[r]; return `删除电源轨 ${r}`; }
+		case 'module': { const m = (exp.members || [])[0]; if (!m) return null; const i = s.parts.findIndex((p: any) => p.designator === m); if (i >= 0) { s.parts.splice(i, 1); return `移除模块成员 ${m}`; } if (s.nets[m]) { delete s.nets[m]; return `移除模块成员网络 ${m}`; } return null; }
+		case 'placement': { const pos = s.pcb?.positions?.[ref]; if (!pos) return null; const before = pos.x; pos.x = Number(pos.x) + 10; return `${ref} 位置 X ${before} → ${pos.x} mm`; }
+		case 'envelope': { if (!s.pcb?.bbox) return null; const before = s.pcb.bbox.width; s.pcb.bbox.width = Number(before) + 10; return `板框宽 ${before} → ${s.pcb.bbox.width} mm`; }
+		case 'mounting-hole': { const hs = s.pcb?.mountingHoles; if (!hs) return null; hs.count = Number(hs.count) - 1; if (Array.isArray(hs.holes)) hs.holes.pop(); if (Array.isArray(hs.diameters)) hs.diameters.pop(); return `删除 1 个安装孔（${hs.count + 1} → ${hs.count}）`; }
+		case 'trace-width': { const tw = s.pcb?.traceWidth; if (!tw) return null; const before = tw.max; tw.max = Number(exp.max ?? tw.max) * 2; return `最大线宽 ${before} → ${tw.max} mm`; }
+		case 'stackup': { const st = s.pcb?.stackup; if (!st) return null; const before = st.copperLayers; st.copperLayers = Number(before) + 2; return `铜层数 ${before} → ${st.copperLayers}`; }
+		case 'safety-spacing': { if (!s.pcb?.drc) return null; s.pcb.drc.spacingViolations = ['DRILL: 两条走线间距 0.05mm < 0.2mm']; return '注入一条间距违规'; }
+		case 'length-match': { const nets = exp.nets || []; if (nets.length < 2) return null; const L = s.pcb?.netLengths; if (!L) return null; L[nets[1]] = Number(L[nets[0]]) + (Number(exp.toleranceMm ?? 5) / 0.0254 + 500); return `把 ${nets[1]} 走线加长到超容差`; }
+		case 'diff-pair': { const mm = exp.members || []; if (mm.length < 2) return null; const L = s.pcb?.netLengths; if (!L) return null; L[mm[1]] = Number(L[mm[0]]) + Number(exp.maxSkewMil ?? 50) + 200; return `把 ${mm[1]} 相对 ${mm[0]} 拉长`; }
+		case 'length-budget': { const L = s.pcb?.netLengths; if (!L) return null; const key = (lock.anchor?.fingerprint as any)?.name || ref; if (L[key] == null) return null; L[key] = Number(exp.maxMil ?? L[key]) * 1.5; return `把 ${key} 走线加长到 ${Math.round(L[key])} mil`; }
+		case 'impedance': { if (!s.pcb?.impedance) return null; s.pcb.impedance.ohm = Number(exp.ohm || s.pcb.impedance.ohm) * 2; return `估算阻抗 ${exp.ohm} → ${s.pcb.impedance.ohm} Ω`; }
+		case 'geometry-budget': { if (!s.pcb) return null; if (exp.maxViaCount != null) { s.pcb.counts.vias = Number(exp.maxViaCount) + 1; return `过孔数 → ${s.pcb.counts.vias}`; } if (exp.maxLengthMil != null) { const k = Object.keys(s.pcb.netLengths || {})[0]; s.pcb.netLengths[k] = Number(exp.maxLengthMil) * 1.5; return `把 ${k} 长度超预算`; } return null; }
+		case 'drc-baseline': { if (!s.pcb?.drc) return null; s.pcb.drc.totalCount = Number(exp.maxNewViolations ?? 0) + 1; return `DRC 违规数 → ${s.pcb.drc.totalCount}`; }
+		case 'keepout': { const want = String(exp.region || exp.regionName || '').trim(); if (!s.pcb?.regions || !want) return null; const before = s.pcb.regions.length; s.pcb.regions = s.pcb.regions.filter((r: any) => r.name !== want && r.id !== want); if (s.pcb.regions.length === before) return null; return `删除区域 ${want}`; }
+		case 'bom': { const map = exp.supplierId && typeof exp.supplierId === 'object' ? exp.supplierId : null; if (!map) return null; const k = Object.keys(map)[0]; const p = pickPart(k); if (!p) return null; const before = p.supplierId; p.supplierId = 'C-DRILL'; return `${k} 供应商料号 ${before} → ${p.supplierId}`; }
+		case 'erc-baseline': { if (!s.erc) return null; const base = Number(exp.baselineCount ?? s.erc.total); const allow = Number(exp.maxNewViolations ?? 0); s.erc.total = base + allow + 1; return `ERC 违规总数 → ${s.erc.total}`; }
+		default: return null;
+	}
+}
+
+/** 演练：对每条契约在内存快照上“改坏一次” → 应 FAIL → 给修复意见 → 恢复原快照 → 应 PASS。不改真实工程。 */
+export async function runDrill(): Promise<any> {
+	try {
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const snap: any = await readSnapshotAll();
+		if (doc.locks.some(l => ['envelope', 'mounting-hole', 'trace-width', 'length-budget', 'stackup', 'safety-spacing', 'length-match', 'impedance', 'diff-pair', 'geometry-budget', 'drc-baseline', 'placement', 'keepout'].includes(l.type)))
+			snap.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
+		if (doc.locks.some(l => l.type === 'erc-baseline')) snap.erc = await readErcSummary();
+
+		const origRows = await evalRows(doc, snap);
+		const byId: Record<string, EvalRow> = {};
+		for (const r of origRows) byId[r.lockId] = r;
+
+		const rows: any[] = [];
+		let breakable = 0, detected = 0, notApplicable = 0, passedAfter = 0;
+		for (const lock of doc.locks) {
+			const o = byId[lock.id] || { status: 'SKIP', detail: '' } as any;
+			const base = { id: lock.id, type: lock.type, target: o.target || '', strength: lock.strength, before: o.status };
+			if (['note', 'attested', 'claim'].includes(lock.type)) {
+				notApplicable++;
+				rows.push({ ...base, breakable: false, broken: 'N/A', detail: '说明型（不参与自动判定）', suggestion: '—', after: o.status, mutation: '' });
+				continue;
+			}
+			breakable++;
+			const broken = drillClone(snap);
+			const desc = mutateForDrill(lock, broken);
+			if (!desc) { rows.push({ ...base, breakable: true, broken: 'NO-MUTATION', detail: '未能构造改坏', suggestion: '', after: o.status, mutation: '' }); continue; }
+			const bRows = await evalRows({ ...doc, locks: [lock] } as any, broken);
+			const b = bRows[0] || { status: 'SKIP', detail: '' } as any;
+			const isDetected = b.status === 'FAIL' || b.status === 'WARN';
+			if (isDetected) detected++;
+			const suggestion = isDetected ? repairSuggestion(lock, b.detail) : '';
+			const aRows = await evalRows({ ...doc, locks: [lock] } as any, drillClone(snap));
+			const a = aRows[0] || { status: 'SKIP' } as any;
+			if (a.status === 'PASS') passedAfter++;
+			rows.push({ ...base, breakable: true, broken: b.status, detail: b.detail || '', suggestion, after: a.status, mutation: desc });
+		}
+		return { ok: true, at: fmtTime(nowIso()), summary: { total: doc.locks.length, breakable, detected, notApplicable, passedAfter }, rows };
+	}
+	catch (e: any) { return { ok: false, msg: String(e?.message ?? e), rows: [] }; }
+}
+
 export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalRow[], summary: Record<string, number>, msg?: string }> {
 	try {
 		const info = await projectInfo();
@@ -428,7 +562,10 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
 		if (doc.locks.some(l => l.type === 'erc-baseline')) snapshot.erc = await readErcSummary();
-		const rows = await evalRows(doc, snapshot);
+		const rows0 = await evalRows(doc, snapshot);
+		const rows = rows0.map(r => (r.status === 'FAIL' || r.status === 'WARN')
+			? { ...r, suggestion: repairSuggestion(doc.locks.find(l => l.id === r.lockId) as Lock, r.detail) }
+			: r);
 		const summary = {
 			PASS: rows.filter(r => r.status === 'PASS').length,
 			WARN: rows.filter(r => r.status === 'WARN').length,
@@ -1719,6 +1856,7 @@ interface EvalRow {
 	strength: string
 	status: EvalStatus
 	detail: string
+	suggestion?: string
 }
 
 
@@ -4130,6 +4268,7 @@ export async function selftest(designator?: string): Promise<any> {
 	getPcbGeometry,
 	createGeometryContract,
 	runCheck,
+	runDrill,
 	exportCheckReport,
 	setWorkMode,
 	setProjectFolder,

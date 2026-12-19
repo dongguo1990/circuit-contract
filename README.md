@@ -6,7 +6,7 @@
 > 给 AI 与人类的每一次改板，装一个**刹车 + 行车记录仪**。
 > 把"这块板哪些东西不能动"变成**可执行、可版本化、可审批**的契约；改动之后自动回答：**有没有改坏、坏在哪、怎么修**。
 
-[![engine-tests](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml) [![status](https://img.shields.io/badge/status-v0.19.3-blue)]() [![unit](https://img.shields.io/badge/unit%20tests-131%20passed-green)]() [![cli](https://img.shields.io/badge/cli%20cases-4%20passed-green)]() [![schema](https://img.shields.io/badge/contract-0.3-orange)]()
+[![engine-tests](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml) [![status](https://img.shields.io/badge/status-v0.20.0-blue)]() [![unit](https://img.shields.io/badge/unit%20tests-131%20passed-green)]() [![cli](https://img.shields.io/badge/cli%20cases-4%20passed-green)]() [![schema](https://img.shields.io/badge/contract-0.3-orange)]()
 
 **参赛**：嘉立创EDA「AI 驱动硬件开发工具生态热身赛」· **工具生态赛道** ｜ **许可证**：Apache-2.0
 
@@ -475,3 +475,26 @@ python -m unittest discover -s tests -t .
 ```
 
 需要：Python ≥ 3.11、PyYAML；扩展需要 Node ≥ 20.17 与立创EDA专业版 ≥ 4.1.118（CLI 需 ≥ 4.1.70）。
+
+---
+
+## CLI：终端 / CI / 其他 AI 工具也能调用（v0.20.0）
+
+`cli/cc.mjs`（Node 18+，无第三方依赖）通过官方 `lceda-pro invoke` 在扩展上下文调 `__cc.*` —— 与面板**同一套判定**。
+
+```powershell
+node cli\cc.mjs status              # 当前工程 / 扩展版本 / 契约统计
+node cli\cc.mjs list --type identity
+node cli\cc.mjs check --json        # summary + rows（FAIL 行带 suggestion 修复意见）；退出码 0/3/4
+node cli\cc.mjs drill --json        # 逐条改坏演练：29 条 → 26 条可改坏 → 26/26 检出 → 修复后 PASS
+node cli\cc.mjs report --out r.md   # 导出 Markdown 报告（工程 .cc/check-report.md）
+node cli\cc.mjs explain LK-0029 --json
+node cli\cc.mjs color apply|clear
+node cli\cc.mjs mcp                # MCP stdio 服务器（给 Claude Desktop / Cursor 等 AI 工具）
+node cli\cc.mjs guide              # 给 AI 工具看的 JSON 自描述
+```
+
+- **MCP tools**：`cc_status / cc_list / cc_check / cc_drill / cc_report / cc_explain`
+- **按需，不是实时**：没有文件监听；改完 → 调一次 `check` → 拿判定（热 ~0.4s，冷 11–16s）
+- 详见 [`cli/README.md`](cli/README.md)
+- 另有离线引擎：`python -m cc validate|check|resolve|types`（可脱离 EDA 跑 CI；覆盖 21/28 类，现场判定以 CLI 为准）

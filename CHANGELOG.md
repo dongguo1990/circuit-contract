@@ -39,6 +39,20 @@
 - 29 条全 PASS（28 种类型），ERC 行 PASS（LK-0029）`ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
 - 结论：快照/几何/ERC 三处都会先确保正确的激活文档；任意激活文档下结果一致
 
+## v0.20.0 · 全量改坏演练 + 修复意见 + CLI / MCP（2026-12-19）
+
+- **改坏演练** `runDrill()`：29 条契约逐条在**内存快照副本**上改坏一次（不碰真实工程/契约文件）→ 跑同一条判定 → 应 FAIL → `repairSuggestion()` 给修复意见 → 恢复原快照再判 → 应 PASS。
+  - 实测：29 条 / **26 条可改坏 → 检出 26（100%）** → 修复后 PASS 26/26；3 条说明型（note/attested/claim）不参与自动判定，标 N/A
+  - 26 种可判型各有改坏手法（改型号/值、删器件、断网络/引脚、移电容、改坐标/板框/孔径/线宽/叠层、注入 DRC 间距违规、拉长走线、改阻抗/预算/DRC 基线、删禁布区、改料号、ERC 超基线…）
+- **修复意见**：`runCheck()` 的 FAIL/WARN 行新增 `suggestion` 字段；面板审阅页「修复建议：…」；`repairSuggestion()` 覆盖全部类型（写“改回什么值”）
+- **面板**：审阅页新增「演练：改坏→修复」按钮 → 宽弹窗表格（契约 / 改坏 / 改坏后 / 修复意见 / 修复后）
+- **CLI**（`cli/cc.mjs`，Node 18+，无第三方依赖）：`status / list / check / drill / report / explain / color / annotations / refresh / guide / mcp`
+  - 走官方 `lceda-pro invoke` → 扩展上下文 `__cc.*`（与面板同一套判定）；`--json` 机器可读；`check` 退出码 0/3/4 可接 CI
+  - **MCP stdio 服务器**（`cc.mjs mcp`）：initialize / tools/list / tools/call；6 tools：cc_status / cc_list / cc_check / cc_drill / cc_report / cc_explain
+  - 说明：**没有实时监控 / 文件监听**；检查是“调用时跑一次”（热 ~0.4s，冷 11–16s）。CLI 需要存活的 EDA 会话（工程已打开 + 扩展已安装）
+  - 文档：`cli/README.md`（命令、JSON 结构、退出码、MCP 配置、给 AI 的用法）
+- 视频（本地 deliver/，未入库）：v0.20.0-r2 —— 6:17 · 19 页 · 云扬男声 · 原创 BGM · 新增「应用场景」「29 不是配额」「怎么用：面板/CLI/MCP」页
+
 ## v0.19.3 · 修复 PCB 激活时网表快路径失效 → 冷检查 72s（0.19.2）
 
 - v0.19.2 实测（PCB 激活 → runCheck）：29 条全 PASS ✅，但耗时 **72.3 s**（正常 ~10 s）

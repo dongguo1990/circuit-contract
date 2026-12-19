@@ -72,6 +72,7 @@
   .diff { color: var(--fail); }
   .same { color: var(--ok); }
   #modal.wide { width: min(560px, 92vw); }
+  #modal.xwide { width: min(1040px, 96vw); }
 
   .tableWrap { max-height: calc(100vh - 300px); overflow: auto; border-top: 1px solid var(--line); }
   .tableWrap table thead th { position: sticky; top: 0; background: #1b1d21; z-index: 3; box-shadow: 0 1px 0 var(--line); }
@@ -202,6 +203,7 @@
       <div class="toolbar">
         <button class="act primary" id="btnCheck">运行检查</button>
         <button class="act" id="btnReport">导出检查报告…</button>
+        <button class="act" id="btnDrill">演练：改坏→修复</button>
         <span class="small" id="checkAt"></span>
       </div>
       <div id="checkSummary" class="small"></div>
@@ -543,6 +545,7 @@
     function closeModal() {
       $('mask').classList.remove('show');
       $('modal').classList.remove('wide');
+      $('modal').classList.remove('xwide');
       $('modalOk').style.display = '';
       modalOk = null;
     }
@@ -654,12 +657,36 @@
           + ' / 未解析 ' + (r.summary.UNRESOLVED||0) + ' / SKIP ' + (r.summary.SKIP||0);
         $('checkRows').innerHTML = r.rows.map(row =>
           '<tr><td>' + statusBadge(row.status) + '</td><td><code>' + esc(row.lockId) + '</code></td><td>' + esc(row.target || '')
-          + '</td><td class="small">' + esc(row.detail || '') + '</td>'
+          + '</td><td class="small">' + esc(row.detail || '') + (row.suggestion ? '<div style="color:var(--warn);margin-top:3px">修复建议：' + esc(row.suggestion) + '</div>' : '') + '</td>'
           + '<td><button class="act" data-locate="' + esc(row.lockId) + '">定位</button></td></tr>').join('')
           || '<tr><td colspan="5" class="empty">没有结果</td></tr>';
         document.querySelector('nav button[data-tab=review]').click();
       }
       catch (e) { setStatus('检查失败：' + (e && e.message ? e.message : e)); }
+    });
+
+
+    $('btnDrill').addEventListener('click', async () => {
+      try {
+        toast('正在演练：逐条改坏 → 判定 → 修复意见 → 修复后重判…');
+        const r = await call('runDrill');
+        if (!r || !r.ok) { toast('演练失败：' + (r && r.msg ? r.msg : '未知')); return; }
+        const s = r.summary || {};
+        let body = '<div class="small">共 ' + (s.total||0) + ' 条：可改坏 <b>' + (s.breakable||0) + '</b> 条，其中被检出 <b>' + (s.detected||0) + '</b> 条；说明型 ' + (s.notApplicable||0) + ' 条（不参与自动判定）；修复后 PASS <b>' + (s.passedAfter||0) + '</b> 条</div>';
+        body += '<div class="tableWrap" style="max-height:60vh;margin-top:6px"><table><thead><tr><th>契约</th><th>改坏</th><th>改坏后</th><th>修复意见</th><th>修复后</th></tr></thead><tbody>';
+        for (const row of (r.rows || [])) {
+          const bs = row.breakable ? row.broken : 'N/A';
+          body += '<tr><td><code>' + esc(row.id) + '</code><div class="small">' + esc(row.type) + '</div></td>'
+            + '<td class="small">' + esc(row.mutation || '—') + '</td>'
+            + '<td>' + statusBadge(bs === 'N/A' ? 'SKIP' : bs) + '<div class="small">' + esc((row.detail || '').slice(0, 90)) + '</div></td>'
+            + '<td class="small">' + esc(row.suggestion || '—') + '</td>'
+            + '<td>' + statusBadge(row.after || '?') + '</td></tr>';
+        }
+        body += '</tbody></table></div>';
+        openModal('契约演练：改坏 → 判定 → 修复意见 → 修复后重判', body, null, { hideOk: true });
+        $('modal').classList.add('xwide');
+      }
+      catch (e) { toast('演练失败：' + (e && e.message ? e.message : e)); }
     });
 
     $('btnReport').addEventListener('click', async () => {
