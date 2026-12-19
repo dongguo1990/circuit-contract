@@ -20,6 +20,13 @@
 - 26 条仍全 PASS（PASS 26 / WARN 0 / FAIL 0 / UNRESOLVED 0 / SKIP 0）
 - getLockDetail U48 current 与旧快照一致（device/footprint/supplierId/manufacturerId/value/params/uniqueId）；**primitiveId 为空**（网表不含图元 id，仅详情内部字段，不影响判定）
 
+### 泰山派 keepout 实测（v0.17.0）
+
+- LK-0027：`区域 CONSTRAINT2 存在（约束区域，层 12，43 个顶点）；未做几何侵入分析` → PASS
+- 负例：区域名不存在 → FAIL「找不到区域 NO_SUCH_REGION」；ruleType 期望 2 实际 9 → FAIL「规则类型 2 → 9」
+- 负例清理后：27 条全 PASS（26 + keepout）；冷检查 10.4s（新模块缓存为空），热检查 0.08s
+- 演示集 27 条 / 26 种类型
+
 ## v0.17.0 · keepout 禁布/约束区判定（PCB 区域图元）（2026-12-19）
 
 - 发现 API：`eda.pcb_PrimitiveRegion.getAll()` 可读 PCB 区域图元（泰山派上有 **672** 个：禁止元件 3、禁止布线 3、禁止填充 1、禁止铺铜 656、约束区域 9）

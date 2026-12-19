@@ -328,7 +328,7 @@
       }
     },
     {
-      "id": "LK-0006",
+      "id": "LK-0005",
       "type": "length-match",
       "title": "DDR 等长组（DM1/DQ14）",
       "strength": "hard",
@@ -377,7 +377,7 @@
       }
     },
     {
-      "id": "LK-0007",
+      "id": "LK-0006",
       "type": "safety-spacing",
       "title": "PCB safety-spacing",
       "strength": "hard",
@@ -418,7 +418,7 @@
       }
     },
     {
-      "id": "LK-0008",
+      "id": "LK-0007",
       "type": "identity",
       "title": "C5 同一性（仅值）",
       "strength": "hard",
@@ -493,7 +493,7 @@
       }
     },
     {
-      "id": "LK-0009",
+      "id": "LK-0008",
       "type": "presence",
       "title": "C4 必须存在",
       "strength": "hard",
@@ -546,7 +546,7 @@
       }
     },
     {
-      "id": "LK-0010",
+      "id": "LK-0009",
       "type": "note",
       "title": "注记：布局与丝印保持现状",
       "strength": "advisory",
@@ -599,7 +599,7 @@
       }
     },
     {
-      "id": "LK-0011",
+      "id": "LK-0010",
       "type": "relation",
       "title": "C5 == C4",
       "strength": "hard",
@@ -674,7 +674,7 @@
       }
     },
     {
-      "id": "LK-0012",
+      "id": "LK-0011",
       "type": "length-budget",
       "title": "网络 VDD2H_DDR_S3 长度预算",
       "strength": "soft",
@@ -715,7 +715,7 @@
       }
     },
     {
-      "id": "LK-0013",
+      "id": "LK-0020",
       "type": "impedance",
       "title": "PCB 特征阻抗（近似）",
       "strength": "soft",
@@ -758,7 +758,7 @@
       }
     },
     {
-      "id": "LK-0014",
+      "id": "LK-0012",
       "type": "topology",
       "title": "网络 VDD_CPU_BIG1_MEM_S0 拓扑",
       "strength": "hard",
@@ -853,7 +853,7 @@
       }
     },
     {
-      "id": "LK-0015",
+      "id": "LK-0013",
       "type": "membership",
       "title": "网络 VDD_CPU_BIG1_MEM_S0 成员",
       "strength": "hard",
@@ -998,7 +998,7 @@
       }
     },
     {
-      "id": "LK-0016",
+      "id": "LK-0014",
       "type": "decoupling",
       "title": "网络 VDD_CPU_BIG1_MEM_S0 去耦",
       "strength": "soft",
@@ -1039,7 +1039,7 @@
       }
     },
     {
-      "id": "LK-0017",
+      "id": "LK-0015",
       "type": "pin-assignment",
       "title": "C5 引脚归属",
       "strength": "hard",
@@ -1086,7 +1086,7 @@
       }
     },
     {
-      "id": "LK-0018",
+      "id": "LK-0016",
       "type": "placement",
       "title": "U48 位置",
       "strength": "hard",
@@ -1133,7 +1133,7 @@
       }
     },
     {
-      "id": "LK-0019",
+      "id": "LK-0017",
       "type": "diff-pair",
       "title": "PCB diff-pair",
       "strength": "hard",
@@ -1182,7 +1182,7 @@
       }
     },
     {
-      "id": "LK-0020",
+      "id": "LK-0018",
       "type": "geometry-budget",
       "title": "PCB geometry-budget",
       "strength": "hard",
@@ -1225,7 +1225,7 @@
       }
     },
     {
-      "id": "LK-0021",
+      "id": "LK-0019",
       "type": "drc-baseline",
       "title": "PCB drc-baseline",
       "strength": "hard",
@@ -1266,7 +1266,7 @@
       }
     },
     {
-      "id": "LK-0005",
+      "id": "LK-0021",
       "type": "identity",
       "title": "U48 identity",
       "strength": "hard",
@@ -1614,6 +1614,49 @@
           }
         ]
       }
+    },
+    {
+      "id": "LK-0027",
+      "type": "keepout",
+      "title": "PCB keepout",
+      "strength": "hard",
+      "anchor": {
+        "humanRef": "PCB",
+        "fingerprint": {
+          "kind": "board",
+          "name": "PCB"
+        }
+      },
+      "expect": {
+        "region": "CONSTRAINT2",
+        "ruleType": 9
+      },
+      "provenance": {
+        "how": "selection",
+        "by": "user",
+        "at": "2026-12-19T11:42:38.091Z",
+        "note": "演示：禁布区不得被删除或改规则类型",
+        "role": "owner"
+      },
+      "subject": {
+        "kind": "board",
+        "members": [
+          {
+            "ref": "PCB",
+            "anchor": {
+              "humanRef": "PCB",
+              "fingerprint": {
+                "kind": "board",
+                "name": "PCB"
+              }
+            },
+            "expect": {
+              "region": "CONSTRAINT2",
+              "ruleType": 9
+            }
+          }
+        ]
+      }
     }
   ],
   "waivers": [],
@@ -1621,7 +1664,7 @@
     {
       "at": "2026-12-18T10:46:16.328Z",
       "action": "created",
-      "lockId": "LK-0005",
+      "lockId": "LK-0021",
       "by": "human",
       "note": "U48 identity"
     },
@@ -1656,98 +1699,98 @@
     {
       "at": "2026-12-18T10:52:16.847Z",
       "action": "updated",
-      "lockId": "LK-0005",
+      "lockId": "LK-0021",
       "by": "human",
       "note": "面板编辑"
     },
     {
       "at": "2026-12-18T10:57:18.698Z",
       "action": "created",
-      "lockId": "LK-0006",
+      "lockId": "LK-0005",
       "by": "owner",
       "note": "PCB length-match：等长组测试：I2S0_SDI0/LCD1_BL_PWM15_M2"
     },
     {
       "at": "2026-12-18T10:57:37.211Z",
       "action": "created",
-      "lockId": "LK-0007",
+      "lockId": "LK-0006",
       "by": "owner",
       "note": "PCB safety-spacing：安规间距测试：DRC 判定"
     },
     {
       "at": "2026-12-18T11:02:26.311Z",
       "action": "created",
-      "lockId": "LK-0008",
+      "lockId": "LK-0007",
       "by": "human",
       "note": "identity(值)（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.312Z",
       "action": "created",
-      "lockId": "LK-0009",
+      "lockId": "LK-0008",
       "by": "human",
       "note": "presence（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.312Z",
       "action": "created",
-      "lockId": "LK-0010",
+      "lockId": "LK-0009",
       "by": "human",
       "note": "note（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.312Z",
       "action": "created",
-      "lockId": "LK-0011",
+      "lockId": "LK-0010",
       "by": "human",
       "note": "relation（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.312Z",
       "action": "created",
-      "lockId": "LK-0012",
+      "lockId": "LK-0011",
       "by": "human",
       "note": "length-budget（演示集）"
     },
     {
       "at": "2026-12-18T11:02:26.313Z",
       "action": "created",
-      "lockId": "LK-0013",
+      "lockId": "LK-0020",
       "by": "human",
       "note": "impedance（演示集）"
     },
     {
       "at": "2026-12-18T11:12:55.738Z",
       "action": "created",
-      "lockId": "LK-0014",
+      "lockId": "LK-0012",
       "by": "human",
       "note": "topology（演示集）"
     },
     {
       "at": "2026-12-18T11:12:55.738Z",
       "action": "created",
-      "lockId": "LK-0015",
+      "lockId": "LK-0013",
       "by": "human",
       "note": "membership（演示集）"
     },
     {
       "at": "2026-12-18T11:12:55.745Z",
       "action": "created",
-      "lockId": "LK-0016",
+      "lockId": "LK-0014",
       "by": "human",
       "note": "decoupling（演示集）"
     },
     {
       "at": "2026-12-18T11:12:55.751Z",
       "action": "created",
-      "lockId": "LK-0017",
+      "lockId": "LK-0015",
       "by": "human",
       "note": "pin-assignment（演示集）"
     },
     {
       "at": "2026-12-18T11:32:34.262Z",
       "action": "created",
-      "lockId": "LK-0018",
+      "lockId": "LK-0016",
       "by": "owner",
       "note": "placement ×1"
     },
@@ -1760,56 +1803,56 @@
     {
       "at": "2026-12-18T12:48:55.196Z",
       "action": "created",
-      "lockId": "LK-0019",
+      "lockId": "LK-0017",
       "by": "owner",
       "note": "PCB diff-pair：演示：diff-pair"
     },
     {
       "at": "2026-12-18T12:48:57.137Z",
       "action": "created",
-      "lockId": "LK-0020",
+      "lockId": "LK-0018",
       "by": "owner",
       "note": "PCB geometry-budget：演示：geometry-budget"
     },
     {
       "at": "2026-12-18T12:49:06.599Z",
       "action": "created",
-      "lockId": "LK-0021",
+      "lockId": "LK-0019",
       "by": "owner",
       "note": "PCB drc-baseline：演示：drc-baseline"
     },
     {
       "at": "2026-12-18T12:53:23.620Z",
       "action": "approved",
-      "lockId": "LK-0005",
+      "lockId": "LK-0021",
       "by": "human",
       "note": "基线更新为 U48"
     },
     {
       "at": "2026-12-18T12:53:23.663Z",
       "action": "updated",
-      "lockId": "LK-0013",
+      "lockId": "LK-0020",
       "by": "human",
       "note": "面板编辑"
     },
     {
       "at": "2026-12-18T12:53:25.636Z",
       "action": "updated",
-      "lockId": "LK-0013",
+      "lockId": "LK-0020",
       "by": "human",
       "note": "面板编辑"
     },
     {
       "at": "2026-12-18T12:53:25.827Z",
       "action": "updated",
-      "lockId": "LK-0013",
+      "lockId": "LK-0020",
       "by": "human",
       "note": "面板编辑"
     },
     {
       "at": "2026-12-18T12:53:25.871Z",
       "action": "deleted",
-      "lockId": "LK-0005",
+      "lockId": "LK-0021",
       "by": "human",
       "note": "面板删除"
     },
@@ -1823,7 +1866,7 @@
     {
       "at": "2026-12-18T12:53:37.344Z",
       "action": "restored",
-      "lockId": "LK-0005",
+      "lockId": "LK-0021",
       "by": "owner",
       "note": "角色测试后恢复 U48 identity；移除重复 envelope；LK-0013 恢复 soft"
     },
@@ -1861,7 +1904,40 @@
       "lockId": "LK-0026",
       "by": "owner",
       "note": "claim：演示：claim"
+    },
+    {
+      "at": "2026-12-18T14:48:38.332Z",
+      "action": "mined",
+      "lockId": "LK-0027",
+      "by": "human",
+      "note": "注记挖掘：！！！ 由于GPIO不够 默认IO使能\n\n如果想用CAN总线，必须插1-2脚自动"
+    },
+    {
+      "at": "2026-12-18T14:48:45.980Z",
+      "action": "deleted",
+      "lockId": "LK-0027",
+      "by": "human",
+      "note": "面板删除"
+    },
+    {
+      "at": "2026-12-19T11:42:38.091Z",
+      "action": "created",
+      "lockId": "LK-0027",
+      "by": "owner",
+      "note": "PCB keepout：演示：禁布区不得被删除或改规则类型"
+    },
+    {
+      "at": "2026-12-19T11:42:55.740Z",
+      "action": "renumbered",
+      "by": "system",
+      "note": "自动把旧 ID 迁移为 LK-xxxx（28 条）"
+    },
+    {
+      "at": "2026-12-19T11:42:55.838Z",
+      "action": "renumbered",
+      "by": "system",
+      "note": "自动把旧 ID 迁移为 LK-xxxx（29 条）"
     }
   ],
-  "updatedAt": "2026-12-18T12:53:37.344Z"
+  "updatedAt": "2026-12-19T11:43:09.275Z"
 }
