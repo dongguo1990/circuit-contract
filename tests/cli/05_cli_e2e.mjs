@@ -48,7 +48,9 @@ if (firstId) {
 const dr = JSON.parse(run(['drill', '--json'], [0, 3]).out);
 ok(dr.ok === true && dr.summary, 'drill: summary=' + JSON.stringify(dr.summary));
 ok(dr.summary.detected === dr.summary.breakable, 'drill: 可改坏 ' + dr.summary.breakable + ' / 检出 ' + dr.summary.detected);
-ok(dr.summary.passedAfter === dr.summary.breakable, 'drill: 修复后 PASS ' + dr.summary.passedAfter + '/' + dr.summary.breakable);
+const origNotPass = (dr.rows || []).filter(r => r.breakable && r.before !== 'PASS').length;
+ok(dr.summary.passedAfter === dr.summary.breakable - origNotPass, 'drill: 回到原状态（' + dr.summary.passedAfter + '/' + dr.summary.breakable + '；其中 ' + origNotPass + ' 条本来就是待实测的 WARN）');
+ok((dr.rows || []).filter(r => r.type === 'impedance' && r.breakable && /DRILL/.test(String(r.detail || '') + String(r.mutation || ''))).length >= 2, 'drill: 按网络 impedance 也能被改坏（DRILL 注入，≥2 条）');
 ok(dr.summary.breakable + dr.summary.notApplicable === dr.summary.total, 'drill: breakable + notApplicable = total');
 
 console.log(`\n全部通过：${n} 项（CircuitContract CLI e2e）`);

@@ -55,6 +55,14 @@
   - 全文数字随 32 条更新；`locks32.png` / `review32.png` 截图以 v0.26.2 面板实态重截；契约考古数字 519 条 / 37.2s / PCB 丝印 / 三候选
   - 旁白 / 字幕 / BGM 重生成，云扬男声；文件 deliver/CircuitContract-demo-v0.26.2.mp4 + .srt
 
+## v0.31.1 · 全量测试修复：按网络 impedance 的 drill；视频更新到 v0.31.1（2026-12-20）
+
+- 全量测试发现：drill 的 impedance 改坏只改板级 `pcb.impedance.ohm`，对按网络/差分对的新 impedance 无效（假“检出”，passedAfter 41/43）
+- 修：内存快照注入 `pcb.__impOverride`（drill only）→ evaluator 按网络优先读；`mutateForDrill` 对有 `expect.nets` 的 impedance 写 override=目标×2，返回 `把 <net> 阻抗改到 …（DRILL 注入）`
+- CLI e2e 12 项通过：支持 2 条原本 WARN 的契约（passedAfter == breakable − 原 WARN 数=41）；新增「按网络 impedance DRILL 注入 ≥2 条」
+- 全量回归：engine 138 OK (系统 python) · expr/perms · llm-proposals 14 · annotations 13 · CLI e2e 12 · report/diff/waive-unwaive 手动 smoke 全过
+- 工程状态：46 条 = PASS 44 / WARN 2（LK-0058 DDR / LK-0059 HDMI，imp 待实测）
+- 视频更新 **v0.31.1 · 6:35 · 20 页**：数字更新到 46/43；新增「真实注记 7 条」「数值注记 length-budget/impedance」「设置数据源 FR4/真实数据」；重截 locks46/review46；删旧逐条长表以控时；片尾 v0.31.1
 ## v0.31.0 · 清理右键菜单，功能全部进停靠面板（2026-12-20）
 
 - extension.json：home/sch/pcb 右键菜单 12/14/12 项 → 各 1 项「打开 CircuitContract 面板（停靠右侧）」；menu handlers 16→1

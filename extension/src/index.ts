@@ -25,7 +25,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.31.0';
+const CC_VERSION = '0.31.1';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -500,7 +500,16 @@ function mutateForDrill(lock: Lock, s: any): string | null {
 		case 'length-match': { const nets = exp.nets || []; if (nets.length < 2) return null; const L = s.pcb?.netLengths; if (!L) return null; L[nets[1]] = Number(L[nets[0]]) + (Number(exp.toleranceMm ?? 5) / 0.0254 + 500); return `把 ${nets[1]} 走线加长到超容差`; }
 		case 'diff-pair': { const mm = exp.members || []; if (mm.length < 2) return null; const L = s.pcb?.netLengths; if (!L) return null; L[mm[1]] = Number(L[mm[0]]) + Number(exp.maxSkewMil ?? 50) + 200; return `把 ${mm[1]} 相对 ${mm[0]} 拉长`; }
 		case 'length-budget': { const L = s.pcb?.netLengths; if (!L) return null; const key = (lock.anchor?.fingerprint as any)?.name || ref; if (L[key] == null) return null; L[key] = Number(exp.maxMil ?? L[key]) * 1.5; return `把 ${key} 走线加长到 ${Math.round(L[key])} mil`; }
-		case 'impedance': { if (!s.pcb?.impedance) return null; s.pcb.impedance.ohm = Number(exp.ohm || s.pcb.impedance.ohm) * 2; return `估算阻抗 ${exp.ohm} → ${s.pcb.impedance.ohm} Ω`; }
+		case 'impedance': {
+			const inets: string[] = Array.isArray(exp.nets) ? exp.nets : [];
+			if (inets.length) {
+				if (!s.pcb) return null;
+				const v = Math.round(Number(exp.ohm || 50) * 2 * 10) / 10;
+				s.pcb.__impOverride = { ...(s.pcb.__impOverride || {}), [inets[0]]: v };
+				return `把 ${inets[0]} 的阻抗改到 ${v} Ω（DRILL 注入）`;
+			}
+			if (!s.pcb?.impedance) return null; s.pcb.impedance.ohm = Number(exp.ohm || s.pcb.impedance.ohm) * 2; return `估算阻抗 ${exp.ohm} → ${s.pcb.impedance.ohm} Ω`;
+		}
 		case 'geometry-budget': { if (!s.pcb) return null; if (exp.maxViaCount != null) { s.pcb.counts.vias = Number(exp.maxViaCount) + 1; return `过孔数 → ${s.pcb.counts.vias}`; } if (exp.maxLengthMil != null) { const k = Object.keys(s.pcb.netLengths || {})[0]; s.pcb.netLengths[k] = Number(exp.maxLengthMil) * 1.5; return `把 ${k} 长度超预算`; } return null; }
 		case 'drc-baseline': { if (!s.pcb?.drc) return null; s.pcb.drc.totalCount = Number(exp.maxNewViolations ?? 0) + 1; return `DRC 违规数 → ${s.pcb.drc.totalCount}`; }
 		case 'keepout': { const want = String(exp.region || exp.regionName || '').trim(); if (!s.pcb?.regions || !want) return null; const before = s.pcb.regions.length; s.pcb.regions = s.pcb.regions.filter((r: any) => r.name !== want && r.id !== want); if (s.pcb.regions.length === before) return null; return `删除区域 ${want}`; }
@@ -3501,7 +3510,9 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 				const isDiff = exp.mode === 'diff' || pn.length >= 2;
 				let got: number | null = null;
 				let src = '';
-				if (cfg.mode === 'real') {
+				const ov: any = (geo as any).__impOverride;
+				if (ov && ov[pn[0]] != null) { got = Number(ov[pn[0]]); src = 'DRILL 注入'; }
+				if (got == null && cfg.mode === 'real') {
 					const tv = impTableLookup(cfg.table, pn);
 					if (tv != null) { got = tv; src = '板厂/实测表'; }
 				}
