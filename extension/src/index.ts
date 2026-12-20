@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.23.0';
+const CC_VERSION = '0.24.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -4599,7 +4599,7 @@ async function scanAnnotations(): Promise<ScanResult> {
 }
 
 /** 把上一次扫描的提案写入契约（默认只写指定下标；不传则全部）。 */
-export async function applyAnnotationProposals(indices?: number[]): Promise<{ applied: number, total: number }> {
+export async function applyAnnotationProposals(indices?: number[], picks?: Record<string, string>): Promise<{ applied: number, total: number }> {
 	if (!lastScan) throw new Error('没有可用的扫描结果：请先执行「契约考古：扫描注记…」');
 	{
 		const a = currentAccess();
@@ -4615,22 +4615,39 @@ export async function applyAnnotationProposals(indices?: number[]): Promise<{ ap
 	for (const idx of pick) {
 		const p = lastScan.proposals[idx];
 		if (!p) continue;
+		// G6：邻近提案给了候选（最多 3 个）→ 用户选了哪个就按哪个落库
+		let chosenDesignator = p.designator;
+		let chosenExpect: any = p.expect;
+		let chosenHow = p.how;
+		let chosenConfidence = p.confidence;
+		const pickDes = picks && picks[String(idx)];
+		if (pickDes && pickDes !== p.designator) {
+			const c: any = (p.candidates || []).find((x: any) => x.designator === pickDes);
+			if (c) {
+				chosenDesignator = c.designator;
+				chosenConfidence = c.confidence;
+				chosenHow = 'proximity-picked:' + c.designator;
+				chosenExpect = p.type === 'identity'
+					? { ...p.expect, device: c.device, ...(c.footprint ? { footprint: c.footprint } : {}) }
+					: p.expect;
+			}
+		}
 		const id = nextContractId(doc);
-		const part = { designator: p.designator };
+		const part = { designator: chosenDesignator };
 		const lock: Lock = {
 			id,
 			type: p.type,
-			title: `${p.designator} · 注记挖掘`,
+			title: `${chosenDesignator} · 注记挖掘`,
 			strength: 'advisory',
 			anchor: {
-				humanRef: p.designator,
+				humanRef: chosenDesignator,
 				fingerprint: {
 					kind: 'part',
-					device: (p.expect as any).device || '',
-					...((p.expect as any).footprint ? { footprint: (p.expect as any).footprint } : {}),
+					device: (chosenExpect as any).device || '',
+					...((chosenExpect as any).footprint ? { footprint: (chosenExpect as any).footprint } : {}),
 				},
 			},
-			expect: p.expect,
+			expect: chosenExpect,
 			provenance: {
 				how: 'annotation',
 				by: 'user',
@@ -4638,7 +4655,7 @@ export async function applyAnnotationProposals(indices?: number[]): Promise<{ ap
 				note: `${p.reason}｜原文：${p.source.text}｜位置：${p.source.page}/${p.source.primitiveId}`,
 			},
 		};
-		(lock as any).subject = { kind: 'part', members: [{ ref: p.designator, anchor: lock.anchor, expect: lock.expect }] };
+		(lock as any).subject = { kind: 'part', members: [{ ref: chosenDesignator, anchor: lock.anchor, expect: lock.expect }] };
 		// 同位号+同类型：若已有人工契约，则把注记原文并入它的 provenance（保留证据，不叠加）
 		const existing = doc.locks.find(l => subjectKey(l) === part.designator && l.type === p.type);
 		if (existing && existing.provenance.how !== 'annotation') {

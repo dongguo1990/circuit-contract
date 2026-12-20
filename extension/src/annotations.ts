@@ -17,6 +17,8 @@ export interface AnnotationSource {
 	text: string
 }
 
+export interface AnchorCandidate { designator: string; device: string; footprint?: string; distance?: number; confidence: number }
+
 export interface AnnotationProposal {
 	type: ProposalType
 	strength: 'advisory'
@@ -26,6 +28,7 @@ export interface AnnotationProposal {
 	expect: Record<string, any>
 	source: AnnotationSource
 	reason: string
+	candidates?: AnchorCandidate[]
 }
 
 export interface PartLite {
@@ -107,6 +110,29 @@ export function anchorFor(
 	return null;
 }
 
+export function anchorCandidates(
+	text: string,
+	parts: PartLite[],
+	pos?: { x?: number, y?: number },
+	radius = 300,
+	limit = 3,
+): AnchorCandidate[] {
+	if (!pos || pos.x === undefined || pos.y === undefined) return [];
+	const near = parts
+		.filter(p => p.x !== undefined && p.y !== undefined)
+		.map(p => ({ p, d: Math.hypot((p.x as number) - pos.x!, (p.y as number) - pos.y!) }))
+		.filter(o => o.d <= radius)
+		.sort((a, b) => a.d - b.d)
+		.slice(0, limit);
+	return near.map((o, i) => ({
+		designator: o.p.designator,
+		device: o.p.device || '',
+		footprint: o.p.footprint || '',
+		distance: Math.round(o.d * 10) / 10,
+		confidence: Math.max(0.2, Math.round((0.6 - i * 0.1) * 100) / 100),
+	}));
+}
+
 export function makeProposal(
 	text: string,
 	source: AnnotationSource,
@@ -122,6 +148,7 @@ export function makeProposal(
 	if (!anchor) return { dropped: '找不到锚点对象' };
 
 	const p = anchor.part;
+	const cands = anchor.how.startsWith('proximity') ? anchorCandidates(text, parts, source) : undefined;
 	const expect: Record<string, any> = cls.type === 'identity'
 		? { device: p.device, ...(p.footprint ? { footprint: p.footprint } : {}) }
 		: { text: text.trim() };
@@ -136,6 +163,7 @@ export function makeProposal(
 			expect,
 			source: { ...source, text: text.trim() },
 			reason: cls.reason,
+			...(cands && cands.length ? { candidates: cands } : {}),
 		},
 	};
 }

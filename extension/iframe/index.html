@@ -777,12 +777,16 @@
           '<label class="small" style="display:flex;gap:6px;align-items:flex-start;margin:4px 0">'
           + '<input type="checkbox" data-idx="' + i + '" checked />'
           + '<span><b>' + esc(p.designator) + '</b> · ' + esc(p.type)
-          + '<br/>原文：' + esc(p.source && p.source.text ? p.source.text : '') + '</span></label>').join('');
+          + '<br/>原文：' + esc(p.source && p.source.text ? p.source.text : '')
+          + (p.candidates && p.candidates.length > 1 ? '<br/>锚点候选：<select data-cand="' + i + '">' + p.candidates.map(c => '<option value="' + esc(c.designator) + '">' + esc(c.designator) + '（' + esc(c.device || '') + '，距离 ' + esc(String(c.distance)) + '）</option>').join('') + '</select>' : '')
+          + '</span></label>').join('');
 
         openModal('契约考古：' + list.length + ' 条提案', rowsHtml, async () => {
           const idx = [...document.querySelectorAll('#modalBody input[data-idx]:checked')].map(x => Number(x.getAttribute('data-idx')));
           if (!idx.length) { toast('没有选择任何提案'); return; }
-          const r = await call('applyAnnotationProposals', idx);
+          const picks = {};
+          document.querySelectorAll('#modalBody select[data-cand]').forEach(s => { picks[s.getAttribute('data-cand')] = s.value; });
+          const r = await call('applyAnnotationProposals', idx, picks);
           toast('已应用提案，当前共 ' + (r && r.total ? r.total : '?') + ' 条契约');
           await refresh();
         });

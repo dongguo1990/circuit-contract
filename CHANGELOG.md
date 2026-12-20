@@ -39,6 +39,13 @@
 - 29 条全 PASS（28 种类型），ERC 行 PASS（LK-0029）`ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
 - 结论：快照/几何/ERC 三处都会先确保正确的激活文档；任意激活文档下结果一致
 
+## v0.24.0 · G6 邻近锚点给 3 个候选，由人选（2026-12-20）
+
+- `annotations.ts`：新增 `anchorCandidates()`（半径 300 内按距离前 3）；`makeProposal` 对 proximity 提案附 `candidates[]`（designator/device/footprint/distance/confidence）
+- 面板契约考古弹窗：有多个候选的提案显示「锚点候选」下拉（自研下拉）；`applyAnnotationProposals(indices, picks)` 接受 `picks: {idx: designator}`，按选中候选写 humanRef / expect.device/footprint
+- 实测：候选 `R401(113.3) / C747(118.1) / H1(155.6)`；选 C747 → 落库 advisory LK-0030，humanRef=C747，expect device=GRM033R61A104KE15D / footprint C0201（不是默认的 R401）；删除后回到 29 条 PASS
+- 版本 v0.24.0；缺口清单 G6 标为已补
+
 ## v0.23.0 · G5 契约考古扩展到 PCB 丝印（2026-12-20）
 
 - `scanAnnotations()` 扫完 42 页原理图后，切到 PCB 读 `eda.pcb_PrimitiveString.getAll()`（泰山派 74 条丝印文本）
