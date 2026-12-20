@@ -6,11 +6,13 @@
 > 给 AI 与人类的每一次改板，装一个**刹车 + 行车记录仪**。
 > 把"这块板哪些东西不能动"变成**可执行、可版本化、可审批**的契约；改动之后自动回答：**有没有改坏、坏在哪、怎么修**。
 
-[![engine-tests](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml) [![status](https://img.shields.io/badge/status-v0.20.0-blue)]() [![unit](https://img.shields.io/badge/unit%20tests-131%20passed-green)]() [![cli](https://img.shields.io/badge/cli%20cases-4%20passed-green)]() [![schema](https://img.shields.io/badge/contract-0.3-orange)]()
+[![engine-tests](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/dongguo1990/circuit-contract/actions/workflows/ci.yml) [![status](https://img.shields.io/badge/status-v0.31.1-blue)]() [![unit](https://img.shields.io/badge/unit%20tests-138%20passed-green)]() [![cli](https://img.shields.io/badge/cli%20e2e-12%20passed-green)]() [![schema](https://img.shields.io/badge/contract-0.3-orange)]()
 
 **参赛**：嘉立创EDA「AI 驱动硬件开发工具生态热身赛」· **工具生态赛道** ｜ **许可证**：Apache-2.0
 
 ▶ **演示视频**（v0.31.1 · 6:46 · 20 页）：[CircuitContract-demo-v0.31.1.mp4](docs/video/CircuitContract-demo-v0.31.1.mp4) · [字幕](docs/video/CircuitContract-demo-v0.31.1.srt)
+
+📘 **项目完整说明（v0.31.1）**：[docs/项目完整说明-v0.31.1.md](docs/项目完整说明-v0.31.1.md) — 背景调研 · 契约模型 · 全量实测 · 视频对照 · 复现命令
 
 ---
 
@@ -421,9 +423,9 @@ npm install && npm run build     # 官方 SDK 流程
 | 中文 README | 本文件 | `README.md` |
 | 目标验收表 | 指标 / 方法 / 实测值 / 状态，含"未达成"项 | [docs/验收表.md](docs/验收表.md) |
 | GitHub 公开仓库 + 连续 commit | 按主题分批提交，非一次性上传 | `git log` |
-| ≥3 个可运行测试案例 | 4 个现场用例 + 59 个引擎单测 | `tests/cli/`、`engine/tests/` |
+| ≥3 个可运行测试案例 | CLI e2e 12 项 + 引擎单测 138 项 + 注记/LLM/权限单测 | `tests/cli/`、`engine/tests/`、`build-tools/` |
 | README 写明安装步骤 / 运行命令 / 预期结果 | 见下表与「快速开始」 | 本文件 |
-| 演示视频（场景/操作/完成情况） | 脚本已定，待录制 | [docs/演示脚本.md](docs/演示脚本.md) |
+| 演示视频（场景/操作/完成情况） | ✅ v0.31.1 · 6:46 · 20 页 · 字幕 | [docs/video/](docs/video/)、[完整说明](docs/项目完整说明-v0.31.1.md) |
 
 ### 15.1 安装步骤
 
