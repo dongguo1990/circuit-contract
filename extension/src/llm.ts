@@ -73,11 +73,10 @@ export async function parseViaLLM(
 		`约束：${text}`,
 	].join('\n');
 
-	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), cfg.timeoutMs ?? 12000);
-
+	let timer: any = null;
+	const timeoutMs = cfg.timeoutMs ?? 12000;
 	try {
-		const res = await fetcher(cfg.endpoint, {
+		const fetchP = fetcher(cfg.endpoint, {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
@@ -88,8 +87,9 @@ export async function parseViaLLM(
 				temperature: 0,
 				messages: [{ role: 'user', content: prompt }],
 			}),
-			signal: controller.signal,
 		});
+		const timeoutP = new Promise<any>((_, reject) => { timer = setTimeout(() => reject(new Error(`LLM 超时 ${timeoutMs}ms`)), timeoutMs); });
+		const res: any = await Promise.race([fetchP, timeoutP]);
 
 		if (!res.ok) return { ok: false, expr: '', notes: [`LLM 返回 HTTP ${res.status}`], source: 'llm' };
 
@@ -109,6 +109,6 @@ export async function parseViaLLM(
 		return { ok: false, expr: '', notes: [`LLM 调用失败：${e?.message ?? e}`], source: 'llm' };
 	}
 	finally {
-		clearTimeout(timer);
+		if (timer) clearTimeout(timer);
 	}
 }

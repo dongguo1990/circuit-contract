@@ -14,6 +14,7 @@ import { makeProposal } from './annotations';
 import { evaluateExpression } from './expr';
 import { allowed, denyReason, ROLES, ROLE_LABEL, type Role } from './perms';
 import { DEFAULT_LLM_CONFIG, parseViaLLM, type LlmConfig } from './llm';
+import { proposeViaLLM } from './llm-proposals';
 import type { PanelPayload } from './panel-bridge';
 
 const PANEL_ID = 'circuit-contract-panel';
@@ -24,7 +25,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.24.0';
+const CC_VERSION = '0.26.2';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -705,6 +706,51 @@ export async function diffSnapshot(): Promise<any> {
 			parts: { added, removed, changed }, nets: { added: netAdded, removed: netRemoved, changed: netChanged }, power, pcbChanges, rolesChanged };
 	}
 	catch (e: any) { return { ok: false, msg: `diff 失败：${e?.message ?? e}` }; }
+}
+
+/** G4：自然语言 → 契约提案（LLM 提议，白名单校验，人工确认；默认 advisory）。 */
+export async function llmPropose(text: string): Promise<{ ok: boolean, msg?: string, proposals?: any[], notes?: string[] }> {
+	try {
+		const cfg = loadLlmConfig();
+		if (!cfg || !cfg.enabled) return { ok: false, msg: 'LLM 未启用：设置页开启 LLM 并填端点/模型后重试' };
+		if (!cfg.endpoint) return { ok: false, msg: 'LLM 端点未配置' };
+		const snap: any = await readSnapshotAll();
+		const parts = (snap.parts || []).map((p: any) => ({ designator: p.designator, device: p.device || '', footprint: p.footprint || '', value: p.value || '', supplierId: p.supplierId || '', manufacturerId: p.manufacturerId || '', params: p.params || {} }));
+		const r: any = await proposeViaLLM(String(text || ''), parts, cfg);
+		if (!r.ok) return { ok: false, msg: (r.notes || []).join('；') || 'LLM 提案失败', notes: r.notes };
+		return { ok: true, proposals: r.proposals || [], notes: r.notes || [], msg: (r.notes || []).join('；') };
+	}
+	catch (e: any) { return { ok: false, msg: `LLM 提案失败：${e?.message ?? e}` }; }
+}
+
+/** 把 LLM 提案（人工勾选后的列表）写成 advisory 契约。 */
+export async function applyLlmProposals(list: any[]): Promise<{ ok: boolean, msg: string, added?: number }> {
+	try {
+		const access = currentAccess();
+		if (!allowed(access.role, 'create', access.mode, 'advisory')) return { ok: false, msg: denyReason(access.role, 'create', 'advisory') };
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		let n = 0;
+		for (const q of (list || [])) {
+			if (!q || !q.type || !q.designator) continue;
+			const id = nextContractId(doc);
+			const exp = q.expect || {};
+			const anchor: any = { humanRef: q.designator, fingerprint: { kind: 'part', device: exp.device || '', ...(exp.footprint ? { footprint: exp.footprint } : {}) } };
+			const lock: Lock = {
+				id, type: q.type, title: `${q.designator} · LLM 提案`, strength: 'advisory',
+				anchor, expect: exp,
+				provenance: { how: 'nl', by: 'user', at: nowIso(), note: `${q.reason || 'LLM 提案'}（LLM 提议，人工确认）` } as any,
+			};
+			(lock as any).subject = { kind: 'part', members: [{ ref: q.designator, anchor, expect: exp }] };
+			doc.locks.push(lock);
+			appendHistory(doc, { action: 'created', lockId: id, by: access.role, note: `LLM 提案：${(q.reason || '').slice(0, 60)}` });
+			n++;
+		}
+		if (!n) return { ok: false, msg: '没有可写入的提案' };
+		const ok = await saveDoc(doc);
+		return { ok, msg: ok ? `已写入 ${n} 条 advisory 契约（LLM 提案，已人工确认）` : '保存失败', added: n };
+	}
+	catch (e: any) { return { ok: false, msg: `写入失败：${e?.message ?? e}` }; }
 }
 
 export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalRow[], summary: Record<string, number>, msg?: string }> {
@@ -1672,6 +1718,16 @@ function loadLlmConfig(): LlmConfig {
 
 export async function getLlmConfig(): Promise<LlmConfig> {
 	return loadLlmConfig();
+}
+
+/** 清除保存的 LLM API Key（保留其他 LLM 配置）。 */
+export async function clearLlmKey(): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const cfg = loadLlmConfig();
+		await eda.sys_Storage.setExtensionUserConfig('cc:llm', { ...cfg, apiKey: '' });
+		return { ok: true, msg: '已清除保存的 API Key' };
+	}
+	catch (e: any) { return { ok: false, msg: `清除失败：${e?.message ?? e}` }; }
 }
 
 export async function setLlmConfig(patch: Partial<LlmConfig>): Promise<{ ok: boolean, msg: string }> {
@@ -4429,6 +4485,9 @@ export async function selftest(designator?: string): Promise<any> {
 	createGeometryContract,
 	runCheck,
 	runDrill,
+	llmPropose,
+	applyLlmProposals,
+	clearLlmKey,
 	waiveLock,
 	revokeWaiver,
 	setSnapshotBaseline,

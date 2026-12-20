@@ -39,6 +39,17 @@
 - 29 条全 PASS（28 种类型），ERC 行 PASS（LK-0029）`ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
 - 结论：快照/几何/ERC 三处都会先确保正确的激活文档；任意激活文档下结果一致
 
+## v0.26.2 · G4 LLM 契约提案（真实 DeepSeek 实测通过）2026-12-20
+
+- `extension/src/llm-proposals.ts`：`buildProposalPrompt` / `parseProposalReply`（白名单：类型/位号/表达式；identity expect 系统填全量 current 字段）/ `proposeViaLLM`（OpenAI 兼容 /chat/completions）
+- `__cc.llmPropose(text)` / `__cc.applyLlmProposals(list)`（写 advisory，provenance.how='nl'）
+- 面板「LLM 提案…」按钮：输入描述 → 提案复选框 → 勾选写库
+- 设置页：服务商下拉（DeepSeek/OpenAI/自定义）→ 自动填端点+模型下拉（deepseek-v4-pro / deepseek-flash，OpenAI gpt-4o-mini/gpt-4o，自定义可填）；端点说明；API Key 改 password + 「清除 Key」→ `clearLlmKey()`
+- 修：扩展宿主无 AbortController（改 Promise.race 超时，llm.ts 同样）；DeepSeek relation 省 subject 容错；identity 补全 expect(supplierId/value/params) → 32/32 PASS
+- **真实 DeepSeek 实测（deepseek-flash，6.4s）**：输入 3 个意图 → 3 条提案全过校验 → apply → 32 条 → PASS 32 / WARN 0 → 删除 → PASS 29
+- 校验器 14 项测试通过（build-tools/test-llm-proposals.mjs，无需 key）
+- 详见 docs/G4-LLM提案.md；缺口清单 G4 → 已补
+
 ## v0.24.0 · G6 邻近锚点给 3 个候选，由人选（2026-12-20）
 
 - `annotations.ts`：新增 `anchorCandidates()`（半径 300 内按距离前 3）；`makeProposal` 对 proximity 提案附 `candidates[]`（designator/device/footprint/distance/confidence）
