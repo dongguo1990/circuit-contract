@@ -41,4 +41,17 @@ ok(rl2.proposal && rl2.proposal.type === 'length-budget' && rl2.proposal.expect.
 const rl3 = A.makeProposal('【契约】该走线长度须 ≤ 100mm（未写网络名）', { page: 'X', primitiveId: 't6' }, parts, ['HDMI0_TX0_D0P']);
 ok(!rl3.proposal, '没写网络名 → 不出提案（不瞎锚）');
 
-console.log(`全部通过：${n} 项（v0.28.0 契约考古：全量 identity expect + 线长 length-budget）`);
+
+// v0.30.0：数值/阻抗注记 → 现有 impedance 类型
+const nets31 = ['HDMI0_TX0_D0P', 'HDMI0_TX0_D0N', 'DDR_CH0_DQS0P_B', 'DDR_CH0_DQS0N_B', 'MIC2P'];
+const rz = A.makeProposal('【契约】HDMI0_TX0_D0P / HDMI0_TX0_D0N 差分阻抗 100Ω ±10%', { page: 'HDMI', primitiveId: 't7' }, parts, nets31);
+ok(rz.proposal && rz.proposal.type === 'impedance' && rz.proposal.anchorKind === 'net' && rz.proposal.designator === 'HDMI0_TX0_D0P', '阻抗注记 → 现有 impedance 类型（net anchor）');
+ok(rz.proposal.expect.ohm === 100 && rz.proposal.expect.tolerance === 0.1 && rz.proposal.expect.mode === 'diff' && rz.proposal.expect.nets.join('|') === 'HDMI0_TX0_D0P|HDMI0_TX0_D0N', 'impedance expect: {ohm:100,tolerance:0.1,mode:diff,nets:[P,N]}');
+const rz2 = A.makeProposal('【契约】DDR_CH0_DQS0P_B / DDR_CH0_DQS0N_B 差分阻抗 80Ω ±10%', { page: 'DDR', primitiveId: 't8' }, parts, nets31);
+ok(rz2.proposal && rz2.proposal.type === 'impedance' && rz2.proposal.expect.ohm === 80 && rz2.proposal.expect.nets.length === 2, 'DDR 差分 80Ω ±10% 可解析');
+const rz3 = A.makeProposal('【契约】MIC2P 单端阻抗 50Ω ±5%', { page: 'X', primitiveId: 't9' }, parts, nets31);
+ok(rz3.proposal && rz3.proposal.type === 'impedance' && rz3.proposal.expect.mode === 'single' && rz3.proposal.expect.tolerance === 0.05, '单端阻抗 50Ω ±5% → mode single');
+const rz4 = A.makeProposal('The HDMI2.1 differential trace impedance is 100 OHM', { page: 'X', primitiveId: 't10' }, parts, nets31);
+ok(!rz4.proposal, '英文原注没有网络名 → 不出阻抗提案（不瞎锚）');
+
+console.log(`全部通过：${n} 项（v0.30.0 契约考古：identity/presence + length-budget + impedance）`);

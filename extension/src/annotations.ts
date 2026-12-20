@@ -7,7 +7,7 @@
  *   3. 每条保留原文与位置，可回溯。
  */
 
-export type ProposalType = 'identity' | 'presence' | 'stackup' | 'keepout' | 'decoupling' | 'note' | 'length-budget';
+export type ProposalType = 'identity' | 'presence' | 'stackup' | 'keepout' | 'decoupling' | 'note' | 'length-budget' | 'impedance';
 
 export interface AnnotationSource {
 	page: string
@@ -130,6 +130,26 @@ export function lengthBudgetFromText(text: string, nets: string[]): { net: strin
 	return { net: found, maxMil };
 }
 
+/** v0.30：从文字里抽阻抗约定 → 现有 impedance 类型的 expect（{ohm,tolerance,mode,nets}）。
+ *  需要：阻抗/impedance + 数字+Ω/ohm + 文本里的网络名（差分需要 2 个）。 */
+export function impedanceFromText(text: string, nets: string[]): { ohm: number, tolerance: number, mode: 'single' | 'diff', nets: string[] } | null {
+	if (!/阻抗|impedance/i.test(text)) return null;
+	const zm = text.match(/(?:阻抗|impedance)[^0-9\n]{0,24}?([0-9]+(?:\.[0-9]+)?)\s*(?:Ω|ohm|欧姆|欧)/i);
+	if (!zm) return null;
+	const ohm = Number(zm[1]);
+	if (!isFinite(ohm) || ohm <= 0) return null;
+	const tm = text.match(/(?:±|\+-|\+\/-)\s*([0-9]+(?:\.[0-9]+)?)\s*%/);
+	const tolerance = tm ? Number(tm[1]) / 100 : 0.1;
+	const found = nets.filter(n => n && text.includes(n));
+	const diff = /差分|differential|\bdiff\b/i.test(text);
+	if (diff) {
+		if (found.length < 2) return null;
+		return { ohm, tolerance, mode: 'diff', nets: found.slice(0, 2) };
+	}
+	if (!found.length) return null;
+	return { ohm, tolerance, mode: 'single', nets: [found[0]] };
+}
+
 export function anchorCandidates(
 	text: string,
 	parts: PartLite[],
@@ -161,6 +181,18 @@ export function makeProposal(
 ): { proposal?: AnnotationProposal; dropped?: string } {
 	const noise = noiseReason(text);
 	if (noise) return { dropped: noise };
+
+	// 数值型注记（阻抗）→ 复用现有 impedance 类型（expect 里带 nets/ohm/tolerance/mode）
+	const iz = nets.length ? impedanceFromText(text, nets) : null;
+	if (iz) {
+		return { proposal: {
+			type: 'impedance', strength: 'advisory', designator: iz.nets[0], anchorKind: 'net',
+			how: 'net:' + iz.nets.join('+'), confidence: 0.85,
+			expect: { ohm: iz.ohm, tolerance: iz.tolerance, mode: iz.mode, nets: iz.nets },
+			source: { ...source, text: text.trim() },
+			reason: '阻抗约定（数值注记）',
+		} };
+	}
 
 	// 数值型注记（线长）→ 复用现有 length-budget 类型 + 同款 expect({maxMil})，锚点是人读网络名
 	const lb = nets.length ? lengthBudgetFromText(text, nets) : null;

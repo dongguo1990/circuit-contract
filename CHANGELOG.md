@@ -55,6 +55,13 @@
   - 全文数字随 32 条更新；`locks32.png` / `review32.png` 截图以 v0.26.2 面板实态重截；契约考古数字 519 条 / 37.2s / PCB 丝印 / 三候选
   - 旁白 / 字幕 / BGM 重生成，云扬男声；文件 deliver/CircuitContract-demo-v0.26.2.mp4 + .srt
 
+## v0.30.0 · 考古阻抗注记 → 现有 impedance 类型（v0.29 数据源接入）
+
+- `impedanceFromText`：阻抗/网络名/数值 → `impedance{ohm,tolerance,mode,nets}`（net anchor，现有类型）：HDMI 100Ω±10%、DDR 80Ω±10% 两条注记已写入原理图
+- 实测：scanned 532 · proposals 14（+2 impedance）· apply →45 · approx/real空表 → WARN 2（106.2 vs 80；116.7 vs 100）；real+表(79.5/100.5) → **PASS 45 / WARN 0**
+- 测试后撤回 2 条临时 impedance 契约（注记保留）→ 43 PASS，CLI e2e 11/11；测试 13 项
+- 待用户提供板厂实测表后方可让阻抗契约 PASS
+
 ## v0.29.0 · 阻抗判定数据源可选（近似 / 真实数据）+ FR4 基础数据 + 板厂实测表（2026-12-20）
 
 - 设置页新增「阻抗判定数据源」：`approx` 近似微带（自动、只作提示）/ `real` 真实数据（FR4 参数 / 板厂实测表）
