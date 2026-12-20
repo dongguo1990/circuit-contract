@@ -78,6 +78,99 @@ def _fail_or_warn(lock: Lock, detail: str, evidence: dict[str, Any]) -> EvalResu
     return EvalResult(lock.id, lock.type, lock.strength, status, detail, evidence=evidence)
 
 
+
+
+def _eval_extra(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
+    """与扩展面板同步的 7 类：interface / power-tree / module / attested / claim / bom / erc-baseline。"""
+    t = lock.type
+    exp = lock.expect or {}
+    if t == "interface":
+        conn = str(exp.get("connector") or lock.anchor.human_ref or "")
+        pins = exp.get("pins") or {}
+        if not conn or not pins:
+            return EvalResult(lock.id, t, lock.strength, SKIP, "接口契约需要 connector 与 pins")
+        bad = []
+        for pin in pins:
+            got = _net_of_pin(snapshot.nets, conn, str(pin)) or "(未连接)"
+            if str(got) != str(pins[pin]):
+                bad.append(f"{pin}: {pins[pin]} → {got}")
+        if bad:
+            return EvalResult(lock.id, t, lock.strength, FAIL if lock.strength != "advisory" else WARN,
+                              f"{conn} 接口定义变化：{'，'.join(bad)}")
+        return EvalResult(lock.id, t, lock.strength, PASS, f"{conn} 的 {len(pins)} 个引脚定义一致")
+
+    if t == "power-tree":
+        rails = exp.get("rails") or []
+        if not rails:
+            return EvalResult(lock.id, t, lock.strength, SKIP, "未声明 rails（电源轨列表）")
+        missing = [r for r in rails if r not in snapshot.nets]
+        if missing:
+            return EvalResult(lock.id, t, lock.strength, FAIL if lock.strength != "advisory" else WARN,
+                              f"缺少电源轨：{', '.join(missing)}")
+        return EvalResult(lock.id, t, lock.strength, PASS, f"电源轨 {len(rails)} 条均存在（域间直连未校验）")
+
+    if t == "module":
+        mem = exp.get("members") or []
+        if not mem:
+            return EvalResult(lock.id, t, lock.strength, SKIP, "expect.members 为空")
+        refs = {p.designator for p in snapshot.parts}
+        nets = set(snapshot.nets or {})
+        missing = [m for m in mem if m not in refs and m not in nets]
+        if missing:
+            return EvalResult(lock.id, t, lock.strength, FAIL if lock.strength != "advisory" else WARN,
+                              f"模块成员缺失：{', '.join(missing)}")
+        return EvalResult(lock.id, t, lock.strength, PASS,
+                          f"模块成员存在 {len(mem)}/{len(mem)}" + ("（allowNew 未校验）" if exp.get("allowNew") is False else ""))
+
+    if t == "attested":
+        return EvalResult(lock.id, t, lock.strength, PASS,
+                          f"已验证戳：{exp.get('by', '')}" + (f"（{exp.get('note')}）" if exp.get("note") else ""))
+
+    if t == "claim":
+        return EvalResult(lock.id, t, lock.strength, PASS, f"知识断言：{str(exp.get('assert', ''))[:80]}")
+
+    if t == "bom":
+        if exp.get("maxUnitPrice") is not None or exp.get("minStock") is not None:
+            return EvalResult(lock.id, t, lock.strength, SKIP,
+                              "需要价格/库存数据（API 未提供）；当前只支持 supplierId（关键料号）校验")
+        m = exp.get("supplierId")
+        if isinstance(m, str) and lock.anchor.human_ref:
+            m = {lock.anchor.human_ref: m}
+        if not isinstance(m, dict) or not m:
+            return EvalResult(lock.id, t, lock.strength, SKIP, "expect.supplierId 为空（需 {位号: 料号} 映射）")
+        by_des = {p.designator: p for p in snapshot.parts}
+        bad = []
+        for ref, want in m.items():
+            hit = by_des.get(ref)
+            if not hit:
+                bad.append(f"{ref} 不存在")
+                continue
+            if str(hit.supplier_id or "") != str(want):
+                bad.append(f"{ref}: {want} → {hit.supplier_id or '(空)'}")
+        if bad:
+            return EvalResult(lock.id, t, lock.strength, FAIL if lock.strength != "advisory" else WARN,
+                              f"关键料号变化：{'，'.join(bad)}")
+        return EvalResult(lock.id, t, lock.strength, PASS,
+                          f"{len(m)} 个关键料的料号一致（{', '.join(m)}）；未校验价格/库存")
+
+    if t == "erc-baseline":
+        erc = getattr(snapshot, "erc", None)
+        if not erc:
+            return EvalResult(lock.id, t, lock.strength, SKIP, "没有 ERC 结果（sch_Drc.check 不可用或返回非数组）")
+        if exp.get("baselineCount") is None:
+            return EvalResult(lock.id, t, lock.strength, SKIP, "未设置 baselineCount（请重新创建或审批基线）")
+        base = int(exp.get("baselineCount"))
+        allow = int(exp.get("maxNewViolations") or 0)
+        total = int(erc.get("total", 0) or 0)
+        if total - base > allow:
+            return EvalResult(lock.id, t, lock.strength, FAIL if lock.strength != "advisory" else WARN,
+                              f"ERC 违规 {total} > 基线 {base} + 允许 {allow}（新增 {total - base}；error {erc.get('errors', 0)} / warn {erc.get('warns', 0)}）")
+        return EvalResult(lock.id, t, lock.strength, PASS,
+                          f"ERC 违规 {total} ≤ 基线 {base} + 允许 {allow}（error {erc.get('errors', 0)} / warn {erc.get('warns', 0)}；整工程）")
+
+    return EvalResult(lock.id, t, lock.strength, SKIP, f"未知类型 {t}")
+
+
 def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
     if lock.type == "relation":
         return _eval_relation(lock, snapshot)
@@ -89,6 +182,8 @@ def evaluate(lock: Lock, snapshot: A.Snapshot) -> EvalResult:
         return _eval_impedance(lock, snapshot)
     if lock.type in ("envelope", "mounting-hole", "trace-width", "stackup", "safety-spacing", "placement", "diff-pair", "geometry-budget", "drc-baseline"):
         return _eval_geometry(lock, snapshot)
+    if lock.type in ("interface", "power-tree", "module", "attested", "claim", "bom", "erc-baseline"):
+        return _eval_extra(lock, snapshot)
 
     res = A.resolve(lock.anchor, snapshot)
     if not res.resolved:

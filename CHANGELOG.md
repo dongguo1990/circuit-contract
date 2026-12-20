@@ -39,6 +39,16 @@
 - 29 条全 PASS（28 种类型），ERC 行 PASS（LK-0029）`ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
 - 结论：快照/几何/ERC 三处都会先确保正确的激活文档；任意激活文档下结果一致
 
+## 2026-12-20 · G9 真实改版验证 + engine 补齐 7 类（engine only · 138 tests）
+
+- **G9 真实改版验证**：用 `sch_PrimitiveComponent.modify` 真改 C5 的 `Value`（10uF→1uF）→ runCheck **PASS 26 / FAIL 3**
+  （LK-0007 identity 值、LK-0010 relation、LK-0019 drc-baseline）→ 改回 10uF → **PASS 29**。见 `docs/G9-真实改版验证.md`
+  - 实测注意：modify 后网表/DRC ~2.5s 才一致；改回后 `get()` 读回 Value=10uF、Tolerance=±20% 与初始一致
+- **engine 补齐 7 类**（interface / power-tree / module / attested / claim / bom / erc-baseline）：
+  `_eval_extra`；`Part` 增 `supplier_id/manufacturer_id`、`Snapshot` 增 `erc`、snapshot_from_baseline 读入 erc；新增 7 个测试 → **138 passed**
+  → engine 与扩展同为 **28 类可判**（仅 sequencing SKIP）
+- 验收表更新：引擎 138 tests；新增「真实改版验证」一节；缺口清单 G7/G9 标为已补
+
 ## v0.20.0 · 全量改坏演练 + 修复意见 + CLI / MCP（2026-12-19）
 
 - **改坏演练** `runDrill()`：29 条契约逐条在**内存快照副本**上改坏一次（不碰真实工程/契约文件）→ 跑同一条判定 → 应 FAIL → `repairSuggestion()` 给修复意见 → 恢复原快照再判 → 应 PASS。

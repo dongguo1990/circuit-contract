@@ -40,6 +40,8 @@ class Part:
     footprint: str | None = None
     params: dict[str, str] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
+    supplier_id: str | None = None
+    manufacturer_id: str | None = None
 
 
 @dataclass
@@ -47,6 +49,7 @@ class Snapshot:
     parts: list[Part] = field(default_factory=list)
     nets: dict[str, set[str]] = field(default_factory=dict)
     pcb: dict[str, Any] | None = None
+    erc: dict[str, Any] | None = None
 
     def part_by_unique_id(self, uid: str) -> list[Part]:
         return [p for p in self.parts if p.unique_id == uid]
@@ -118,11 +121,13 @@ def snapshot_from_baseline(data: dict[str, Any]) -> Snapshot:
             footprint=(raw.get("footprint") or {}).get("name")
             if isinstance(raw.get("footprint"), dict) else raw.get("footprint"),
             raw=raw,
+            supplier_id=raw.get("supplierId") or raw.get("supplier_id"),
+            manufacturer_id=raw.get("manufacturerId") or raw.get("manufacturer_id"),
         ))
     nets: dict[str, set[str]] = {}
     for name, eps in (sch.get("nets") or {}).items():
         nets[name] = _endpoint_set(eps)
-    return Snapshot(parts=parts, nets=nets, pcb=data.get("pcb"))
+    return Snapshot(parts=parts, nets=nets, pcb=data.get("pcb"), erc=data.get("erc"))
 
 
 # --------------------------------------------------------------------------
