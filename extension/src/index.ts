@@ -25,7 +25,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.27.0';
+const CC_VERSION = '0.28.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -4577,6 +4577,10 @@ async function scanAnnotations(): Promise<ScanResult> {
 	scanCancelRequested = false;
 	const info = await projectInfo();
 
+	// v0.28：数值/线长 注记落成现有 length-budget 类型 —— 需要网络名清单（网络名来自快照）
+	let netNames: string[] = [];
+	try { const sn: any = await readSnapshotAll(); netNames = Object.keys(sn.nets || {}); } catch { /* 没网表也能扫器件类 */ }
+
 	const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
 	let beforePcb: any;
 	try { beforePcb = await eda.dmt_Pcb.getCurrentPcbInfo(); } catch { beforePcb = undefined; }
@@ -4608,7 +4612,7 @@ async function scanAnnotations(): Promise<ScanResult> {
 						x: t.x,
 						y: t.y,
 						text: t.text,
-					}, parts);
+					}, parts, netNames);
 					if (r.proposal) result.proposals.push(r.proposal);
 					else result.dropped.push({ text: t.text.slice(0, 24), reason: r.dropped || '未命中' });
 				}
@@ -4633,7 +4637,7 @@ async function scanAnnotations(): Promise<ScanResult> {
 						const text = String(ss.text ?? '').trim();
 						if (!text) continue;
 						result.scanned += 1;
-						const r = makeProposal(text, { page: 'PCB', primitiveId: ss.primitiveId, text }, snapParts);
+						const r = makeProposal(text, { page: 'PCB', primitiveId: ss.primitiveId, text }, snapParts, netNames);
 						if (r.proposal) {
 							(r.proposal as any).source.layer = ss.layer;
 							result.proposals.push(r.proposal);
@@ -4696,19 +4700,22 @@ export async function applyAnnotationProposals(indices?: number[], picks?: Recor
 		}
 		const id = nextContractId(doc);
 		const part = { designator: chosenDesignator };
+		const isNetAnchor = (p as any).anchorKind === 'net';
 		const lock: Lock = {
 			id,
 			type: p.type,
 			title: `${chosenDesignator} · 注记挖掘`,
 			strength: 'advisory',
-			anchor: {
-				humanRef: chosenDesignator,
-				fingerprint: {
-					kind: 'part',
-					device: (chosenExpect as any).device || '',
-					...((chosenExpect as any).footprint ? { footprint: (chosenExpect as any).footprint } : {}),
+			anchor: isNetAnchor
+				? { humanRef: chosenDesignator, fingerprint: { kind: 'net', name: chosenDesignator } as any }
+				: {
+					humanRef: chosenDesignator,
+					fingerprint: {
+						kind: 'part',
+						device: (chosenExpect as any).device || '',
+						...((chosenExpect as any).footprint ? { footprint: (chosenExpect as any).footprint } : {}),
+					},
 				},
-			},
 			expect: chosenExpect,
 			provenance: {
 				how: 'annotation',
@@ -4717,7 +4724,7 @@ export async function applyAnnotationProposals(indices?: number[], picks?: Recor
 				note: `${p.reason}｜原文：${p.source.text}｜位置：${p.source.page}/${p.source.primitiveId}`,
 			},
 		};
-		(lock as any).subject = { kind: 'part', members: [{ ref: chosenDesignator, anchor: lock.anchor, expect: lock.expect }] };
+		(lock as any).subject = { kind: isNetAnchor ? 'net' : 'part', members: [{ ref: chosenDesignator, anchor: lock.anchor, expect: lock.expect }] };
 		// 同位号+同类型：若已有人工契约，则把注记原文并入它的 provenance（保留证据，不叠加）
 		const existing = doc.locks.find(l => subjectKey(l) === part.designator && l.type === p.type);
 		if (existing && existing.provenance.how !== 'annotation') {

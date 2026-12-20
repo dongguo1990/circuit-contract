@@ -55,6 +55,13 @@
   - 全文数字随 32 条更新；`locks32.png` / `review32.png` 截图以 v0.26.2 面板实态重截；契约考古数字 519 条 / 37.2s / PCB 丝印 / 三候选
   - 旁白 / 字幕 / BGM 重生成，云扬男声；文件 deliver/CircuitContract-demo-v0.26.2.mp4 + .srt
 
+## v0.28.0 · 考古数值/线长注记 → 现有 length-budget 类型（2026-12-20）
+
+- 不新增契约类型：`lengthBudgetFromText` 把「长度 + 比较符 + 数值(mm/mil/inch) + 网络名」解析成既有 `length-budget` 的 `{maxMil}`，net 锚点，与人工 LK-0011 同 schema
+- `applyAnnotationProposals` 支持 net 锚点（subject kind 'net'）；`scanAnnotations` 传入网络名清单
+- 实测：HDMI2.1 页加 4 条线长注记 → scanned 530 / proposals 12（+4 length-budget）→ apply → **43 条 PASS 43 / WARN 0** → drill 40/40 检出；例 HDMI0_TX0_D0P 1128.3 mil ≤3937
+- 测试 8 项；阻抗类暂不做（现有 impedance 是板级近似，无按网络阻抗模型，硬套会假 WARN）
+
 ## v0.27.0 · 契约考古：真实原理图注记 → 7 条可执行契约（2026-12-20）
 
 - 修契约考古 identity 提案：expect 从 device+footprint 补齐为全量（supplierId/value/params）→ 不再 WARN「未约定参数值」；presence must:true；toPartLite 补字段；新增 build-tools/test-annotations.mjs（5 项）

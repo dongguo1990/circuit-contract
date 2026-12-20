@@ -7,7 +7,7 @@
  *   3. 每条保留原文与位置，可回溯。
  */
 
-export type ProposalType = 'identity' | 'presence' | 'stackup' | 'keepout' | 'decoupling' | 'note';
+export type ProposalType = 'identity' | 'presence' | 'stackup' | 'keepout' | 'decoupling' | 'note' | 'length-budget';
 
 export interface AnnotationSource {
 	page: string
@@ -29,6 +29,8 @@ export interface AnnotationProposal {
 	source: AnnotationSource
 	reason: string
 	candidates?: AnchorCandidate[]
+	/** 锚点域：part（器件，默认）/ net（网络，如 length-budget）/ board */
+	anchorKind?: 'part' | 'net' | 'board'
 }
 
 export interface PartLite {
@@ -113,6 +115,21 @@ export function anchorFor(
 	return null;
 }
 
+/** 从文字里抽「线长预算」：须同时有 长度/length + 比较符 + 数值(mm/mil/inch) + 文本中出现的一个网络名。
+ *  输出的是现有契约类型 length-budget 的同款 expect（{maxMil}），与人工建的 LK-0011 一致。 */
+export function lengthBudgetFromText(text: string, nets: string[]): { net: string, maxMil: number } | null {
+	if (!/长度|length/i.test(text)) return null;
+	const m = text.match(/(?:≤|<=|<|小于|不超过|less\s+than)\s*([0-9]+(?:\.[0-9]+)?)\s*(mm|mil|inch|in)\b/i);
+	if (!m) return null;
+	const v = Number(m[1]);
+	if (!isFinite(v) || v <= 0) return null;
+	const unit = m[2].toLowerCase();
+	const maxMil = Math.round((unit === 'mm' ? v / 0.0254 : unit === 'mil' ? v : v * 1000) * 10) / 10;
+	const found = nets.filter(n => n && text.includes(n)).sort((x, y) => y.length - x.length)[0];
+	if (!found) return null;
+	return { net: found, maxMil };
+}
+
 export function anchorCandidates(
 	text: string,
 	parts: PartLite[],
@@ -140,9 +157,22 @@ export function makeProposal(
 	text: string,
 	source: AnnotationSource,
 	parts: PartLite[],
+	nets: string[] = [],
 ): { proposal?: AnnotationProposal; dropped?: string } {
 	const noise = noiseReason(text);
 	if (noise) return { dropped: noise };
+
+	// 数值型注记（线长）→ 复用现有 length-budget 类型 + 同款 expect({maxMil})，锚点是人读网络名
+	const lb = nets.length ? lengthBudgetFromText(text, nets) : null;
+	if (lb) {
+		return { proposal: {
+			type: 'length-budget', strength: 'advisory', designator: lb.net, anchorKind: 'net',
+			how: 'net:' + lb.net, confidence: 0.85,
+			expect: { maxMil: lb.maxMil },
+			source: { ...source, text: text.trim() },
+			reason: '线长预算（数值注记）',
+		} };
+	}
 
 	const cls = classify(text);
 	if (!cls) return { dropped: '未命中约束规则' };

@@ -32,4 +32,13 @@ ok(A.designatorIn('C70 与 C71 各 12pF') === 'C71', 'designatorIn 取最后位�
 const r3 = A.makeProposal('该处电容不可更改（C70、C71）', { page: 'OSC', primitiveId: 't3', x: 0, y: 0 }, parts);
 ok(r3.proposal && r3.proposal.how.startsWith('proximity:'), '未知位号时回退邻近（候选）');
 
-console.log(`全部通过：${n} 项（v0.27.0 契约考古全量 identity expect）`);
+
+// v0.28.0：数值/线长注记 → 现有 length-budget 类型（不是考古专有类型）
+const rl = A.makeProposal('【契约】HDMI0_TX0_D0P 的长度须 ≤ 100mm', { page: 'HDMI', primitiveId: 't4', x: 0, y: 0 }, parts, ['HDMI0_TX0_D0P', 'HDMI0_TX0_D0N']);
+ok(rl.proposal && rl.proposal.type === 'length-budget' && rl.proposal.anchorKind === 'net' && rl.proposal.designator === 'HDMI0_TX0_D0P' && rl.proposal.expect.maxMil === 3937, '线长注记 → length-budget（expect {maxMil:3937}，net anchor）');
+const rl2 = A.makeProposal('The SATA trace length is less than 5 inch for SATA_TXP', { page: 'X', primitiveId: 't5' }, parts, ['SATA_TXP']);
+ok(rl2.proposal && rl2.proposal.type === 'length-budget' && rl2.proposal.expect.maxMil === 5000, 'inch → mil 换算 5 inch = 5000 mil');
+const rl3 = A.makeProposal('【契约】该走线长度须 ≤ 100mm（未写网络名）', { page: 'X', primitiveId: 't6' }, parts, ['HDMI0_TX0_D0P']);
+ok(!rl3.proposal, '没写网络名 → 不出提案（不瞎锚）');
+
+console.log(`全部通过：${n} 项（v0.28.0 契约考古：全量 identity expect + 线长 length-budget）`);
