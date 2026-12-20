@@ -55,6 +55,12 @@
   - 全文数字随 32 条更新；`locks32.png` / `review32.png` 截图以 v0.26.2 面板实态重截；契约考古数字 519 条 / 37.2s / PCB 丝印 / 三候选
   - 旁白 / 字幕 / BGM 重生成，云扬男声；文件 deliver/CircuitContract-demo-v0.26.2.mp4 + .srt
 
+## v0.31.0 · 清理右键菜单，功能全部进停靠面板（2026-12-20）
+
+- extension.json：home/sch/pcb 右键菜单 12/14/12 项 → 各 1 项「打开 CircuitContract 面板（停靠右侧）」；menu handlers 16→1
+- 面板补齐菜单独有功能：**一键锁定**（lockSelected identity）、**更新基线（选中器件）…**（rebaseline，加入 __cc）、每行 **批准**（approveLock）
+- 实测 0.31.0：__cc.rebaseline/approveLock 为 function；工程 46 条 = **PASS 44 / WARN 2**（用户确认保留 LK-0058 DDR / LK-0059 HDMI 两条阻抗契约，待填板厂实测表转 PASS）
+
 ## v0.30.0 · 考古阻抗注记 → 现有 impedance 类型（v0.29 数据源接入）
 
 - `impedanceFromText`：阻抗/网络名/数值 → `impedance{ohm,tolerance,mode,nets}`（net anchor，现有类型）：HDMI 100Ω±10%、DDR 80Ω±10% 两条注记已写入原理图

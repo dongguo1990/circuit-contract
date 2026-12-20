@@ -146,6 +146,7 @@
         </select>
         <input type="text" id="newReason" placeholder="理由（可空）" style="flex:1;min-width:120px" />
         <button class="act primary" id="btnAdd">新增自选中 <span id="selCount">0</span></button>
+        <button class="act" id="btnQuickLock" title="按同一性直接锁定选中的器件">一键锁定</button>
         <button class="act" id="btnMine">契约考古…</button>
         <button class="act" id="btnLlm">LLM 提案…</button>
         <button class="act" id="btnMineCancel">停止扫描</button>
@@ -205,6 +206,7 @@
         <button class="act primary" id="btnCheck">运行检查</button>
         <button class="act" id="btnReport">导出检查报告…</button>
         <button class="act" id="btnDrill">演练：改坏→修复</button>
+        <button class="act" id="btnRebase">更新基线（选中器件）…</button>
         <button class="act" id="btnDiffBase">设为 diff 基线</button>
         <button class="act" id="btnDiff">对比基线</button>
         <span class="small" id="checkAt"></span>
@@ -537,6 +539,7 @@
           + '<td class="ops">'
           + '<button class="act" data-locate="' + esc(l.id) + '">定位</button>'
           + '<button class="act" data-detail="' + esc(l.id) + '">详情</button>'
+          + '<button class="act" data-approve="' + esc(l.id) + '" title="用当前状态批准此条基线（器件类）">批准</button>'
           + '<button class="act" data-edit="' + esc(l.id) + '">修改</button>'
           + '<button class="act danger" data-del="' + esc(l.id) + '">删除</button></td>'
           + '</tr>').join('');
@@ -742,11 +745,33 @@
       catch (e) { setStatus('锁定失败：' + (e && e.message ? e.message : e)); }
     });
 
+    $('btnQuickLock').addEventListener('click', async () => {
+      try {
+        const r = await call('lockSelected', { type: 'identity' });
+        setStatus(r && r.msg ? r.msg : '已锁定');
+        await refresh();
+      } catch (e) { setStatus('一键锁定失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnRebase').addEventListener('click', async () => {
+      try {
+        call('rebaseline');
+        setStatus('已打开「更新契约基线」确认框（按当前选中的器件）');
+        setTimeout(function () { try { refresh(); } catch (e) {} }, 800);
+      } catch (e) { setStatus('更新基线失败：' + (e && e.message ? e.message : e)); }
+    });
+
     document.addEventListener('click', async e => {
       const editId = e.target.getAttribute && e.target.getAttribute('data-edit');
       const delId = e.target.getAttribute && e.target.getAttribute('data-del');
       const detailId = e.target.getAttribute && e.target.getAttribute('data-detail');
       if (detailId) { await showDetail(detailId); return; }
+      const approveId = e.target.getAttribute && e.target.getAttribute('data-approve');
+      if (approveId) {
+        try { const ar = await call('approveLock', approveId); setStatus(ar && ar.msg ? ar.msg : '已批准'); await refresh(); }
+        catch (e) { setStatus('批准失败：' + (e && e.message ? e.message : e)); }
+        return;
+      }
       if (editId) {
         const lock = (state.locks || []).find(l => l.id === editId);
         if (!lock) return;
