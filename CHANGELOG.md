@@ -55,6 +55,19 @@
   - 全文数字随 32 条更新；`locks32.png` / `review32.png` 截图以 v0.26.2 面板实态重截；契约考古数字 519 条 / 37.2s / PCB 丝印 / 三候选
   - 旁白 / 字幕 / BGM 重生成，云扬男声；文件 deliver/CircuitContract-demo-v0.26.2.mp4 + .srt
 
+## v0.29.0 · 阻抗判定数据源可选（近似 / 真实数据）+ FR4 基础数据 + 板厂实测表（2026-12-20）
+
+- 设置页新增「阻抗判定数据源」：`approx` 近似微带（自动、只作提示）/ `real` 真实数据（FR4 参数 / 板厂实测表）
+- real 模式展开字段（留空自动带 FR4 基础值）：Dk/εr=4.5、h=0.105mm、t=0.035mm、差分中心距 s=0.203mm + 「板厂/实测阻抗表」textarea（`网络名=Ω` 或 `P,N=Ω`，表值优先）
+- 存储 `cc:impedance`：`getImpedanceConfig` / `setImpedanceConfig`；`getPanelState().settings.impedance`
+- 几何快照新增 `netWidths`（按网络的主走线宽度直方图）；既有 `impedance` 类型新增按网络/差分对分支（expect.nets + expect.ohm + tolerance + mode:'diff'），无 nets 的旧契约走原逻辑
+- 实测：默认 approx→real 保存读回一致；临时 LK-0044（HDMI0_TX0_D0P/D0N 100Ω±10%）：
+  · real 空表 → FR4 参数差分近似 **116.7Ω → WARN**
+  · real + 表 `…=100.5` → **板厂/实测表 100.5Ω → PASS（PASS 44）**
+  · real + 表 `…=120` → **WARN 120Ω**
+  · 清理临时契约并还原配置 → **43 条 PASS**
+- 注：考古的 `impedance` 文本解析规则尚未接（下一步）；此版先有判定能力与设置入口
+
 ## v0.28.0 · 考古数值/线长注记 → 现有 length-budget 类型（2026-12-20）
 
 - 不新增契约类型：`lengthBudgetFromText` 把「长度 + 比较符 + 数值(mm/mil/inch) + 网络名」解析成既有 `length-budget` 的 `{maxMil}`，net 锚点，与人工 LK-0011 同 schema

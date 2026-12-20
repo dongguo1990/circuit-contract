@@ -25,7 +25,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.28.0';
+const CC_VERSION = '0.29.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -218,6 +218,7 @@ export async function getPanelState(): Promise<any> {
 			roleLabel: ROLE_LABEL[access.role],
 			roles: ROLES.map(r => ({ id: r, label: ROLE_LABEL[r] })),
 			llm: loadLlmConfig(),
+			impedance: loadImpedanceConfig(),
 		},
 		selection,
 	};
@@ -1741,6 +1742,56 @@ export async function setLlmConfig(patch: Partial<LlmConfig>): Promise<{ ok: boo
 	}
 }
 
+/** v0.29：阻抗判定数据源。mode=approx 用板级微带近似；mode=real 用用户填的 FR4 基础数据/板厂实测表。 */
+export interface ImpedanceCfg {
+	mode: 'approx' | 'real';
+	er: number;      // FR4 介电常数 Dk
+	hMm: number;     // 介质厚度 mm
+	tMm: number;     // 铜厚 mm
+	sMm: number;     // 差分对中心距 mm（边耦合近似用）
+	table: string;   // 板厂/实测阻抗表：每行 "网络名=Ω" 或 "P,N=Ω"
+}
+export const DEFAULT_IMPEDANCE_CFG: ImpedanceCfg = { mode: 'approx', er: 4.5, hMm: 0.105, tMm: 0.035, sMm: 0.203, table: '' };
+
+function loadImpedanceConfig(): ImpedanceCfg {
+	try {
+		const raw = eda.sys_Storage.getExtensionUserConfig('cc:impedance');
+		const c = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : null;
+		const m = { ...DEFAULT_IMPEDANCE_CFG, ...(c || {}) };
+		for (const k of ['er', 'hMm', 'tMm', 'sMm'] as const) if (!(Number((m as any)[k]) > 0)) (m as any)[k] = (DEFAULT_IMPEDANCE_CFG as any)[k];
+		if (m.mode !== 'real') m.mode = 'approx';
+		return m as ImpedanceCfg;
+	}
+	catch { return { ...DEFAULT_IMPEDANCE_CFG }; }
+}
+
+export async function getImpedanceConfig(): Promise<ImpedanceCfg> { return loadImpedanceConfig(); }
+
+export async function setImpedanceConfig(patch: Partial<ImpedanceCfg>): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const cur = loadImpedanceConfig();
+		const next: any = { ...cur, ...patch };
+		for (const k of ['er', 'hMm', 'tMm', 'sMm']) if (!(Number(next[k]) > 0)) next[k] = (DEFAULT_IMPEDANCE_CFG as any)[k];
+		next.mode = next.mode === 'real' ? 'real' : 'approx';
+		next.table = String(next.table || '');
+		await eda.sys_Storage.setExtensionUserConfig('cc:impedance', next);
+		return { ok: true, msg: next.mode === 'real' ? '阻抗判定：已选择「真实数据」（FR4 基础数据可改；实测表可填）' : '阻抗判定：近似微带模型（提示用）' };
+	}
+	catch (e: any) { return { ok: false, msg: `保存失败：${e?.message ?? e}` }; }
+}
+
+/** 从「板厂/实测阻抗表」查值：key 是 网络名 或 "P,N"（顺序无关）。 */
+function impTableLookup(table: string, nets: string[]): number | null {
+	const norm = (x: string) => String(x || '').replace(/\s+/g, '').split(',').filter(Boolean).sort().join(',');
+	const want = norm(nets.slice(0, 2).join(','));
+	for (const line of String(table || '').split(/\r?\n/)) {
+		const m = line.match(/^\s*(.+?)\s*[=:：]\s*([0-9]+(?:\.[0-9]+)?)/);
+		if (!m) continue;
+		if (norm(m[1]) === want) return Number(m[2]);
+	}
+	return null;
+}
+
 /** 先规则、再 LLM：规则能解析就不发网络请求。 */
 export async function parseRelationSmart(text: string, designators?: string[]): Promise<{ ok: boolean, expr: string, source: string, notes: string[] }> {
 	const rule = parseRelationText(text, designators);
@@ -2297,14 +2348,20 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 
 	// 每个网络的总走线长度（mil，直线段累加，含多层）
 	const netLengths: Record<string, number> = {};
+	// v0.29：每个网络的走线宽度直方图（mm → 段数）—— 按网络阻抗估算/对照用
+	const netWidths: Record<string, Record<string, number>> = {};
 	for (const l of copperLines) {
 		const net = l.net;
 		if (!net) continue;
 		const dx = Number(l.endX) - Number(l.startX);
 		const dy = Number(l.endY) - Number(l.startY);
 		const len = Math.sqrt(dx * dx + dy * dy);
-		if (!Number.isFinite(len)) continue;
-		netLengths[net] = Math.round(((netLengths[net] || 0) + len) * 10) / 10;
+		if (Number.isFinite(len)) netLengths[net] = Math.round(((netLengths[net] || 0) + len) * 10) / 10;
+		const wmm = Math.round((Number(l.lineWidth) || 0) * MIL2MM * 1000) / 1000;
+		if (wmm > 0) {
+			const hw = (netWidths[net] = netWidths[net] || {});
+			hw[String(wmm)] = (hw[String(wmm)] || 0) + 1;
+		}
 	}
 
 	const holes = pads
@@ -2442,6 +2499,7 @@ async function readPcbGeometry(opts?: { drc?: boolean }): Promise<any> {
 		bbox,
 		traceWidth: widths.length ? { min: Math.min(...widths), max: Math.max(...widths) } : null,
 		netLengths,
+		netWidths,
 		positions,
 		stackup,
 		drc,
@@ -3435,9 +3493,50 @@ async function evalRows(doc: ContractDoc, snapshot: { parts: PartRec[], nets: Re
 		if (lock.type === 'impedance') {
 			const geo = snapshot.pcb;
 			if (!geo) { rows.push({ ...base, status: 'SKIP', detail: '没有 PCB 几何数据' }); continue; }
+			const exp: any = lock.expect || {};
+			const pn: string[] = Array.isArray(exp.nets) ? exp.nets.map(String).filter(Boolean) : [];
+			if (pn.length) {
+				// v0.29：按网络/差分对阻抗 —— 数据源由设置里「近似 / 真实数据」选择
+				const cfg = loadImpedanceConfig();
+				const isDiff = exp.mode === 'diff' || pn.length >= 2;
+				let got: number | null = null;
+				let src = '';
+				if (cfg.mode === 'real') {
+					const tv = impTableLookup(cfg.table, pn);
+					if (tv != null) { got = tv; src = '板厂/实测表'; }
+				}
+				if (got == null) {
+					const hw: any = (geo as any).netWidths && (geo as any).netWidths[pn[0]];
+					if (hw) {
+						let bw = '', bn = -1;
+						for (const k of Object.keys(hw)) if (Number(hw[k]) > bn) { bn = Number(hw[k]); bw = k; }
+						const w = Number(bw);
+						const useCfg = cfg.mode === 'real';
+						const er = Number(useCfg ? cfg.er : ((geo as any).impedance && (geo as any).impedance.er) || cfg.er) || 4.5;
+						const hh = Number(useCfg ? cfg.hMm : ((geo as any).impedance && (geo as any).impedance.h) || cfg.hMm) || 0.105;
+						const tt = Number(useCfg ? cfg.tMm : ((geo as any).impedance && (geo as any).impedance.t) || cfg.tMm) || 0.035;
+						const ratio = 5.98 * hh / (0.8 * Math.max(0.05, w) + tt);
+						if (w > 0 && ratio > 1.05) {
+							const z0 = (87 / Math.sqrt(er + 1.41)) * Math.log(ratio);
+							if (isDiff) {
+								const kk = 1 - 0.48 * Math.exp(-0.96 * (Number(cfg.sMm) || 0.203) / hh);
+								got = Math.round(z0 * 2 * kk * 10) / 10;
+								src = cfg.mode === 'real' ? 'FR4 参数差分近似' : '微带+边耦合近似';
+							}
+							else { got = Math.round(z0 * 10) / 10; src = cfg.mode === 'real' ? 'FR4 参数微带近似' : '微带近似'; }
+						}
+					}
+				}
+				if (got == null) { rows.push({ ...base, status: 'SKIP', detail: `${pn.join('/')} 没有阻抗数据（可在设置里填「板厂/实测阻抗表」）` }); continue; }
+				const want = Number(exp.ohm ?? (isDiff ? 100 : 50));
+				const tol = Number(exp.tolerance ?? 0.1);
+				const ok = Math.abs(got - want) <= want * tol + 1e-6;
+				rows.push({ ...base, status: ok ? 'PASS' : (lock.strength === 'advisory' ? 'WARN' : 'FAIL'),
+					detail: `${pn.join('/')}：${src} ${got}Ω ${ok ? '≤' : '>'} 约定 ${want}Ω ±${Math.round(tol * 100)}%` });
+				continue;
+			}
 			const imp = geo.impedance;
 			if (!imp || imp.ohm == null) { rows.push({ ...base, status: 'SKIP', detail: '缺少叠层/线宽，无法估算阻抗' }); continue; }
-			const exp: any = lock.expect || {};
 			const want = Number(exp.ohm ?? 50);
 			const got = Number(imp.ohm);
 			const tol = Number(exp.tolerance ?? 0.15);
@@ -4472,6 +4571,8 @@ export async function selftest(designator?: string): Promise<any> {
 	setMyRole,
 	getLlmConfig,
 	setLlmConfig,
+	getImpedanceConfig,
+	setImpedanceConfig,
 	parseRelationSmart,
 	refreshSnapshot,
 	cancelScan,

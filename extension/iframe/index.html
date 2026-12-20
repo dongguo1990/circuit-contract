@@ -272,7 +272,26 @@
         <div class="small">规则解析失败时才调用；模型输出必须通过表达式白名单校验，不合格直接丢弃。</div>
       </div>
 
-      <div class="card">
+            <div class="card" id="impCard">
+        <div class="row"><span>阻抗判定数据源</span>
+          <select id="impMode" style="flex:1">
+            <option value="approx">近似微带（自动 · 只作提示）</option>
+            <option value="real">真实数据（FR4 参数 / 板厂实测表）</option>
+          </select></div>
+        <div class="small">近似 = 用板级微带近似（估算，只作提示）；真实数据 = 用这里填写的 FR4 参数与板厂/实测阻抗表判定。</div>
+        <div id="impRealBox" style="display:none">
+          <div class="row"><span>FR4 Dk（εr）</span><input type="number" step="0.01" id="impEr" value="4.5" style="flex:1" /></div>
+          <div class="row"><span>介质厚 h (mm)</span><input type="number" step="0.001" id="impH" value="0.105" style="flex:1" /></div>
+          <div class="row"><span>铜厚 t (mm)</span><input type="number" step="0.001" id="impT" value="0.035" style="flex:1" /></div>
+          <div class="row"><span>差分中心距 s (mm)</span><input type="number" step="0.001" id="impS" value="0.203" style="flex:1" /></div>
+          <div class="row"><span>板厂/实测阻抗表</span>
+            <textarea id="impTable" style="flex:1;min-height:70px" placeholder="每行：网络名=Ω 或 P,N=Ω（顺序无关）&#10;HDMI0_TX0_D0P,HDMI0_TX0_D0N=101.2&#10;DDR_CH0_DQS0P_B,DDR_CH0_DQS0N_B=79.5"></textarea></div>
+          <div class="small">留空 = 使用 FR4 基础数据（Dk 4.5 · h 0.105mm · t 0.035mm · s 0.203mm）。表里的值优先于近似计算。</div>
+          <div class="row"><span></span><button class="act" id="btnSaveImp">保存阻抗设置</button></div>
+        </div>
+      </div>
+
+<div class="card">
         <div class="row"><span>契约着色</span>
           <span>
             <button class="act" id="btnColor">按结果给网络上色</button>
@@ -388,6 +407,40 @@
       });
     }
 
+    // ---- v0.29 阻抗数据源设置（FR4 默认值 / 板厂实测表）----
+    function impSyncFromState(imp) {
+      try {
+        imp = imp || {};
+        var mode = imp.mode === 'real' ? 'real' : 'approx';
+        if ($('impMode')) $('impMode').value = mode;
+        if ($('impRealBox')) $('impRealBox').style.display = mode === 'real' ? '' : 'none';
+        if ($('impEr')) $('impEr').value = (imp.er != null && imp.er !== '') ? imp.er : 4.5;
+        if ($('impH')) $('impH').value = (imp.hMm != null && imp.hMm !== '') ? imp.hMm : 0.105;
+        if ($('impT')) $('impT').value = (imp.tMm != null && imp.tMm !== '') ? imp.tMm : 0.035;
+        if ($('impS')) $('impS').value = (imp.sMm != null && imp.sMm !== '') ? imp.sMm : 0.203;
+        if ($('impTable')) $('impTable').value = imp.table || '';
+      } catch (e) {}
+    }
+    if ($('impMode')) {
+      $('impMode').addEventListener('change', function () {
+        if ($('impRealBox')) $('impRealBox').style.display = $('impMode').value === 'real' ? '' : 'none';
+      });
+      $('btnSaveImp').addEventListener('click', async function () {
+        try {
+          var r = await call('setImpedanceConfig', {
+            mode: $('impMode').value,
+            er: Number($('impEr').value || 4.5),
+            hMm: Number($('impH').value || 0.105),
+            tMm: Number($('impT').value || 0.035),
+            sMm: Number($('impS').value || 0.203),
+            table: $('impTable').value || '',
+          });
+          toast(r.msg || '已保存阻抗设置');
+          await refresh();
+        } catch (e) { toast('保存阻抗设置失败：' + (e && e.message ? e.message : e)); }
+      });
+    }
+
     function renderState() {
       if (!state) return;
       connTag.textContent = '已连接';
@@ -407,6 +460,7 @@
         $('llmKey').value = llm.apiKey || '';
         llmSyncFromState(llm);
       }
+      impSyncFromState((state.settings && state.settings.impedance) || {});
     document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === state.settings.mode; });
       const myRole = $('myRole');
       if (myRole && state.settings.roles) {
