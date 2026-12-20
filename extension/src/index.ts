@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.20.0';
+const CC_VERSION = '0.21.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -551,6 +551,56 @@ export async function runDrill(): Promise<any> {
 	catch (e: any) { return { ok: false, msg: String(e?.message ?? e), rows: [] }; }
 }
 
+/** 给 WARN 行套上豁免（仅 WARN 可豁免；需理由、审批人、时间）。 */
+function applyWaivers(rows: EvalRow[], doc: ContractDoc): EvalRow[] {
+	const ws: any[] = (doc as any).waivers || [];
+	if (!ws.length) return rows;
+	return rows.map(r => {
+		if (r.status !== 'WARN') return r;
+		const w = ws.find((x: any) => x && x.lockId === r.lockId);
+		if (!w) return r;
+		return { ...r, waived: { reason: String(w.reason || ''), by: w.by, at: w.at }, detail: `${r.detail} · 已豁免：${w.reason}` };
+	});
+}
+
+/** 豁免一条 WARN 契约（必须写理由；需审批权限：reviewer / owner）。 */
+export async function waiveLock(id: string, reason: string): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const access = currentAccess();
+		if (!allowed(access.role, 'approve', access.mode)) return { ok: false, msg: denyReason(access.role, 'approve') };
+		const why = String(reason || '').trim();
+		if (!why) return { ok: false, msg: '豁免必须填写理由' };
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const lock = doc.locks.find(l => l.id === id);
+		if (!lock) return { ok: false, msg: `契约 ${id} 不存在` };
+		const others = ((doc as any).waivers || []).filter((w: any) => w && w.lockId !== id);
+		others.push({ lockId: id, reason: why, by: access.role, at: nowIso() });
+		(doc as any).waivers = others;
+		appendHistory(doc, { action: 'waived', lockId: id, by: access.role, note: why });
+		const ok = await saveDoc(doc);
+		return { ok, msg: ok ? `已豁免 ${id}（理由：${why}）` : '保存失败' };
+	}
+	catch (e: any) { return { ok: false, msg: `豁免失败：${e?.message ?? e}` }; }
+}
+
+/** 撤销某条契约的豁免。 */
+export async function revokeWaiver(id: string): Promise<{ ok: boolean, msg: string }> {
+	try {
+		const access = currentAccess();
+		if (!allowed(access.role, 'approve', access.mode)) return { ok: false, msg: denyReason(access.role, 'approve') };
+		const info = await projectInfo();
+		const doc = await loadDocAsync(info.uuid, info.name);
+		const before = ((doc as any).waivers || []).length;
+		(doc as any).waivers = ((doc as any).waivers || []).filter((w: any) => w && w.lockId !== id);
+		if (((doc as any).waivers || []).length === before) return { ok: false, msg: `契约 ${id} 没有豁免` };
+		appendHistory(doc, { action: 'unwaived', lockId: id, by: access.role, note: '撤销豁免' });
+		const ok = await saveDoc(doc);
+		return { ok, msg: ok ? `已撤销 ${id} 的豁免` : '保存失败' };
+	}
+	catch (e: any) { return { ok: false, msg: `撤销失败：${e?.message ?? e}` }; }
+}
+
 export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalRow[], summary: Record<string, number>, msg?: string }> {
 	try {
 		const info = await projectInfo();
@@ -563,12 +613,14 @@ export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalR
 		}
 		if (doc.locks.some(l => l.type === 'erc-baseline')) snapshot.erc = await readErcSummary();
 		const rows0 = await evalRows(doc, snapshot);
-		const rows = rows0.map(r => (r.status === 'FAIL' || r.status === 'WARN')
+		const rowsMapped = rows0.map(r => (r.status === 'FAIL' || r.status === 'WARN')
 			? { ...r, suggestion: repairSuggestion(doc.locks.find(l => l.id === r.lockId) as Lock, r.detail) }
 			: r);
+		const rows = applyWaivers(rowsMapped, doc);
 		const summary = {
 			PASS: rows.filter(r => r.status === 'PASS').length,
-			WARN: rows.filter(r => r.status === 'WARN').length,
+			WARN: rows.filter(r => r.status === 'WARN' && !r.waived).length,
+			WAIVED: rows.filter(r => r.waived).length,
 			FAIL: rows.filter(r => r.status === 'FAIL').length,
 			UNRESOLVED: rows.filter(r => r.status === 'UNRESOLVED').length,
 			SKIP: rows.filter(r => r.status === 'SKIP').length,
@@ -1857,6 +1909,7 @@ interface EvalRow {
 	status: EvalStatus
 	detail: string
 	suggestion?: string
+	waived?: { reason: string, by?: string, at?: string }
 }
 
 
@@ -3715,16 +3768,17 @@ export async function checkContract(): Promise<void> {
 			snapshot.pcb = await readPcbGeometryAndReturn({ drc: doc.locks.some(l => l.type === 'safety-spacing' || l.type === 'drc-baseline') });
 		}
 		if (doc.locks.some(l => l.type === 'erc-baseline')) snapshot.erc = await readErcSummary();
-		const rows = await evalRows(doc, snapshot);
+		const rows = applyWaivers(await evalRows(doc, snapshot), doc);
 
 		const pass = rows.filter(r => r.status === 'PASS').length;
-		const warn = rows.filter(r => r.status === 'WARN').length;
+		const warn = rows.filter(r => r.status === 'WARN' && !r.waived).length;
+		const waived = rows.filter(r => r.waived).length;
 		const fail = rows.filter(r => r.status === 'FAIL').length;
 		const unresolved = rows.filter(r => r.status === 'UNRESOLVED').length;
 		const skip = rows.filter(r => r.status === 'SKIP').length;
 
-		const head = `PASS ${pass} / WARN ${warn} / FAIL ${fail} / 未解析 ${unresolved} / SKIP ${skip}（共 ${doc.locks.length} 条）`;
-		const problems = rows.filter(r => r.status === 'FAIL' || r.status === 'UNRESOLVED' || r.status === 'WARN');
+		const head = `PASS ${pass} / WARN ${warn} / FAIL ${fail} / 未解析 ${unresolved} / SKIP ${skip}` + (waived ? ` / 已豁免 ${waived}` : '') + `（共 ${doc.locks.length} 条）`;
+		const problems = rows.filter(r => r.status === 'FAIL' || r.status === 'UNRESOLVED' || (r.status === 'WARN' && !r.waived));
 		if (problems.length) {
 			eda.sys_Dialog.showInformationMessage(
 				`${head}\n\n` + problems.slice(0, 12).map(r => `${r.lockId} ${r.type} ${r.target}: ${r.detail}`).join('\n')
@@ -4269,6 +4323,8 @@ export async function selftest(designator?: string): Promise<any> {
 	createGeometryContract,
 	runCheck,
 	runDrill,
+	waiveLock,
+	revokeWaiver,
 	exportCheckReport,
 	setWorkMode,
 	setProjectFolder,

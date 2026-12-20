@@ -151,6 +151,24 @@ function cmdColor(opts) {
   return r.ok ? 0 : 3;
 }
 
+
+function cmdWaive(opts) {
+  const id = opts._[0];
+  if (!id) throw new Error('用法: cc waive <契约ID> --reason "理由"');
+  if (!opts.reason) throw new Error('豁免必须填写理由：--reason "..."');
+  const r = invoke(`return await globalThis.__cc.waiveLock(${JSON.stringify(id)}, ${JSON.stringify(opts.reason)});`, opts);
+  if (opts.json) console.log(JSON.stringify(r, null, 2)); else console.log(r.msg || '');
+  return r.ok ? 0 : 3;
+}
+
+function cmdUnwaive(opts) {
+  const id = opts._[0];
+  if (!id) throw new Error('用法: cc unwaive <契约ID>');
+  const r = invoke(`return await globalThis.__cc.revokeWaiver(${JSON.stringify(id)});`, opts);
+  if (opts.json) console.log(JSON.stringify(r, null, 2)); else console.log(r.msg || '');
+  return r.ok ? 0 : 3;
+}
+
 function cmdRefresh(opts) {
   const r = invoke('return await globalThis.__cc.refreshSnapshot();', opts);
   console.log(r.msg || ''); return 0;
@@ -175,6 +193,8 @@ function help() {
   check [--all] [--strict]  运行检查：PASS/WARN/FAIL/未解析/SKIP + 修复建议
                             退出码 0=无 FAIL；3=有 FAIL/未解析；4=strict 且有 WARN
   drill                  逐条改坏演练（26/26 检出）→ 修复意见 → 修复后 PASS
+  waive <ID> --reason 理由   豁免一条 WARN 契约（需要评审/所有者权限，必须写理由）
+  unwaive <ID>            撤销豁免
   report [--out FILE]    导出 Markdown 检查报告（.cc/check-report.md）
   explain <ID>           看某条契约的详情
   color apply|clear      按结果给网络上色 / 还原
@@ -202,6 +222,8 @@ function guide() {
       { name: 'list', json: true, args: ['--type T'], desc: '契约列表' },
       { name: 'check', json: true, args: ['--all', '--strict'], desc: '运行检查（按需，不是实时监控）返回 summary + rows(含 suggestion)', exit: '0 无 FAIL；3 有 FAIL/未解析；4 strict 且有 WARN' },
       { name: 'drill', json: true, desc: '逐条改坏演练：summary{total,breakable,detected,notApplicable,passedAfter} + rows{id,type,mutation,broken,detail,suggestion,after}' },
+      { name: 'waive <ID> --reason T', json: true, desc: '豁免一条 WARN 契约（理由必填，需审批权限）' },
+      { name: 'unwaive <ID>', json: true, desc: '撤销豁免' },
       { name: 'report', json: true, args: ['--out FILE'], desc: '导出 Markdown 检查报告' },
       { name: 'explain <ID>', json: true, desc: '契约详情' },
       { name: 'color apply|clear', json: true, desc: '网络着色 / 还原' },
@@ -226,6 +248,7 @@ function mcp() {
     { name: 'cc_drill', description: '逐条改坏演练：每条契约改坏→应 FAIL→修复意见→恢复→PASS。返回 summary 与 rows。', inputSchema: { type: 'object', properties: {} } },
     { name: 'cc_report', description: '生成 Markdown 检查报告并写到工程 .cc/check-report.md', inputSchema: { type: 'object', properties: { out: { type: 'string', description: '可选：另存本地路径' } } } },
     { name: 'cc_explain', description: '查看某条契约的详情（expect 与 current）', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+    { name: 'cc_waive', description: '豁免一条 WARN 契约（必须给理由；需要 reviewer/owner 权限）', inputSchema: { type: 'object', properties: { id: { type: 'string' }, reason: { type: 'string' } }, required: ['id', 'reason'] } },
   ];
   const call = (name, args) => {
     args = args || {};
@@ -235,6 +258,7 @@ function mcp() {
     if (name === 'cc_drill') return cmdCapture(() => cmdDrill({ json: true }));
     if (name === 'cc_report') return cmdCapture(() => cmdReport({ json: true, out: args.out }));
     if (name === 'cc_explain') return cmdCapture(() => cmdExplain({ json: true, _: [args.id] }));
+    if (name === 'cc_waive') return cmdCapture(() => cmdWaive({ json: true, _: [args.id], reason: args.reason }));
     throw new Error('unknown tool ' + name);
   };
   function cmdCapture(fn) {
@@ -288,6 +312,7 @@ function parseArgs(argv) {
     else if (a === '--strict') opts.strict = true;
     else if (a === '--type') opts.type = argv[++i];
     else if (a === '--out') opts.out = argv[++i];
+    else if (a === '--reason') opts.reason = argv[++i];
     else if (a === '--session') opts.session = argv[++i];
     else if (a === '--timeout') opts.timeout = Number(argv[++i]);
     else opts._.push(a);
@@ -312,6 +337,8 @@ async function main() {
     if (cmd === 'color') return cmdColor(opts);
     if (cmd === 'annotations') return cmdAnnotations(opts);
     if (cmd === 'refresh') return cmdRefresh(opts);
+    if (cmd === 'waive') return cmdWaive(opts);
+    if (cmd === 'unwaive') return cmdUnwaive(opts);
     console.error(`未知命令: ${cmd}。用 "node cli/cc.mjs help" 查看用法。`);
     return 2;
   } catch (e) {

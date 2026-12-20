@@ -39,6 +39,16 @@
 - 29 条全 PASS（28 种类型），ERC 行 PASS（LK-0029）`ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
 - 结论：快照/几何/ERC 三处都会先确保正确的激活文档；任意激活文档下结果一致
 
+## v0.21.0 · WARN 豁免（必须写理由 + 留痕）+ CLI waive（2026-12-20）
+
+- **G1 WARN 豁免**：新增 `waiveLock(id, reason)` / `revokeWaiver(id)`；仅对 **WARN** 生效；理由必填（空 → 「豁免必须填写理由」）；需要 `approve` 权限（reviewer / owner）
+  - 存 `doc.waivers: {lockId, reason, by, at}`；同时 `history` 记 `waived` / `unwaived`
+  - `applyWaivers()`：被豁免行 detail 追加 `· 已豁免：理由` + `waived` 对象；summary 新增 `WAIVED` 计数（被豁免的 WARN 不再计入 WARN、不阻塞）
+  - `runCheck` / `checkContract` 都走 applyWaivers；`checkContract` 的 head 加 `/ 已豁免 N`，problems 排除已豁免
+- CLI 新增 `cc waive <ID> --reason "…"` / `cc unwaive <ID>`；MCP 新增 `cc_waive`（现 7 个 tools）
+- 实测（泰山派 29 条）：加临时 advisory 契约（envelope width 约定 99.9 不符）→ WARN 1 → `waiveLock` → **WARN 0 / WAIVED 1**（detail 带「已豁免：…」，by owner，带时间）→ 空理由被拒 → revoke → WARN 1 → 删临时契约 → PASS 29
+- 仍只 `sequencing` 一类 SKIP
+
 ## 2026-12-20 · G9 真实改版验证 + engine 补齐 7 类（engine only · 138 tests）
 
 - **G9 真实改版验证**：用 `sch_PrimitiveComponent.modify` 真改 C5 的 `Value`（10uF→1uF）→ runCheck **PASS 26 / FAIL 3**
