@@ -39,6 +39,16 @@
 - 29 条全 PASS（28 种类型），ERC 行 PASS（LK-0029）`ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
 - 结论：快照/几何/ERC 三处都会先确保正确的激活文档；任意激活文档下结果一致
 
+## 2026-12-20 晚 · 保留 3 条 LLM 提案（32 条）+ 演示视频 v0.26.2
+
+- 把 LLM 的 3 条提案保留为工程契约：LK-0030 identity C5 / LK-0031 relation C5==C4 / LK-0032 identity U48（均 advisory → PASS）
+  → 泰山派工程：**32 条契约**（29 手工 + 3 LLM），`runCheck` PASS 32 / WARN 0；`runDrill` 32 条 → breakable 29 / detected 29 / passedAfter 29 / N/A 3
+- 演示视频 v0.26.2：**6:16 · 21 页**（原 r2 6:17 · 19 页 —— 加页但压缩旁白，时长持平）
+  - 新增「08 LLM 提案 · DeepSeek 实测」：一句话 → 3 条契约（identity C5 / relation C5==C4 / identity U48）→ PASS 32 / WARN 0
+  - 新增「09 还有这些新能力」：WARN 豁免 · 语义 diff · PCB 丝印 + 三候选 · CLI / MCP
+  - 全文数字随 32 条更新；`locks32.png` / `review32.png` 截图以 v0.26.2 面板实态重截；契约考古数字 519 条 / 37.2s / PCB 丝印 / 三候选
+  - 旁白 / 字幕 / BGM 重生成，云扬男声；文件 deliver/CircuitContract-demo-v0.26.2.mp4 + .srt
+
 ## v0.26.2 · G4 LLM 契约提案（真实 DeepSeek 实测通过）2026-12-20
 
 - `extension/src/llm-proposals.ts`：`buildProposalPrompt` / `parseProposalReply`（白名单：类型/位号/表达式；identity expect 系统填全量 current 字段）/ `proposeViaLLM`（OpenAI 兼容 /chat/completions）

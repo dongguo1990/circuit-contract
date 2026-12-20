@@ -48,3 +48,17 @@ PASS 32 / WARN 0 / FAIL 0 / UNRESOLVED 0 / SKIP 0
 - 白名单校验（类型/位号/表达式），恶意或不合格提案被丢弃并给原因
 - API Key 只在 `cc:llm` 本机扩展配置；输入框 type=password；有「清除 Key」→ `clearLlmKey()`
 - mocks 测试：`build-tools/test-llm-proposals.mjs` 14 项通过（不需要 key）
+
+
+## 保留下来（2026-12-20 晚）
+
+按用户要求，这 3 条 LLM 提案**不再删除**，作为工程的一部分保留：
+
+- `LK-0030 identity C5`（advisory）：C5 的容值不能改
+- `LK-0031 relation C5`（advisory）：C5 == C4
+- `LK-0032 identity U48`（advisory）：U48 的型号与封装均不得变更
+
+→ 工程当前 **32 条契约**（29 条手工 + 3 条 LLM advisory），`runCheck` = **PASS 32 / WARN 0 / FAIL 0 / 未解析 0 / SKIP 0**。
+→ `runDrill` = total 32 / breakable **29** / detected **29** / notApplicable 3 / passedAfter 29
+（3 条 LLM advisory 被改坏后是 WARN 而非 FAIL，同样被检出，修复后 PASS）。
+→ 演示视频 v0.26.2（6:16，21 页）新增「LLM 提案 · DeepSeek 实测」页与「还有这些新能力」页，并把演示数从 29 更新为 32。
