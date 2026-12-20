@@ -56,3 +56,38 @@ result: all cases passed
 - 用例通过 `lceda-pro invoke --ext-uuid <uuid> --code-file ...` 在**扩展上下文**执行，因此能访问 `sys_Storage` / `sys_FileSystem`。
 - 用例 3 会临时写入一条假契约，`finally` 里必定清理；即使断言失败也不会污染工程。
 - 位号由 runner 注入（改写脚本里的默认值），避免 `--args` 在 PowerShell 下被转义破坏。
+
+
+---
+
+## 新增：CircuitContract CLI 端到端自测（2026-12-20，推荐）
+
+旧的 4 个脚本是 v0.2.x 时代写的（默认位号 U4 在别的工程可能不存在，用 `-Designator <存在的位号>` 指定）。
+新的 CLI 端到端自测不依赖位号：
+
+```powershell
+# 前置：客户端已打开工程且已装入 circuit-contract 扩展（v0.20.0+；当前 v0.24.0）
+node tests/cli/05_cli_e2e.mjs
+```
+
+它通过 `cli/cc.mjs` 依次验证（实测 11 项全过，退出码 0）：
+
+| # | 验证 |
+|---|---|
+| 1 | `guide` 返回 JSON 自描述（≥5 commands）|
+| 2 | `status --json`：工程名、契约数（泰山派 29）|
+| 3 | `check --json`：summary 输出；FAIL=0 / 未解析=0；rows 数 == 契约数；FAIL 行带 suggestion |
+| 4 | `explain <第一条ID> --json` 能读 |
+| 5 | `drill --json`：breakable == detected（26/26）；passedAfter == breakable；breakable + notApplicable == total |
+
+最近实测（2026-12-20，v0.24.0，泰山派 4M）：
+
+```
+ok  guide 输出了命令列表 (14)
+ok  status: 工程 泰山派4M（RK3588）开发板_2026-12-18 · 契约 29
+ok  check: summary={"PASS":29,"WARN":0,"WAIVED":0,"FAIL":0,"UNRESOLVED":0,"SKIP":0}
+ok  check: rows 数量 == 契约数 (29)
+ok  explain: LK-0001 详情可读
+ok  drill: summary={"total":29,"breakable":26,"detected":26,"notApplicable":3,"passedAfter":26}
+全部通过：11 项（CircuitContract CLI e2e）
+```
