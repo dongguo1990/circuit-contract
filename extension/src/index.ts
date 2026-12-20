@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.22.0';
+const CC_VERSION = '0.23.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -4552,6 +4552,35 @@ async function scanAnnotations(): Promise<ScanResult> {
 				}
 			}
 			catch { /* 单页失败继续 */ }
+		}
+
+		// G5：PCB 丝印（pcb_PrimitiveString）也扫；不传 x/y，避免把 PCB 坐标当原理图坐标做邻近推断
+		if (!scanCancelRequested) {
+			try {
+				const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+				if (pcbs && pcbs.length) {
+					const ptab = await eda.dmt_EditorControl.openDocument(pcbs[0].uuid);
+					await eda.dmt_EditorControl.activateDocument(ptab);
+					await eda.dmt_EditorControl.waitForDocumentReady(ptab, 4000);
+					const rawStr = (await eda.pcb_PrimitiveString.getAll()) || [];
+					let snapParts: any[] = [];
+					try {
+						snapParts = ((await readSnapshotAll()).parts || []).map((p: any) => ({ designator: p.designator, device: p.device || '', footprint: p.footprint || '', uniqueId: p.uniqueId || '', primitiveId: p.primitiveId || '' }));
+					} catch { snapParts = []; }
+					for (const ss of rawStr as any[]) {
+						const text = String(ss.text ?? '').trim();
+						if (!text) continue;
+						result.scanned += 1;
+						const r = makeProposal(text, { page: 'PCB', primitiveId: ss.primitiveId, text }, snapParts);
+						if (r.proposal) {
+							(r.proposal as any).source.layer = ss.layer;
+							result.proposals.push(r.proposal);
+						}
+						else result.dropped.push({ text: text.slice(0, 24), reason: r.dropped || '未命中' });
+					}
+				}
+			}
+			catch { /* PCB 丝印读取失败不影响原理图扫描 */ }
 		}
 	}
 	finally {

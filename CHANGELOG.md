@@ -39,6 +39,13 @@
 - 29 条全 PASS（28 种类型），ERC 行 PASS（LK-0029）`ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
 - 结论：快照/几何/ERC 三处都会先确保正确的激活文档；任意激活文档下结果一致
 
+## v0.23.0 · G5 契约考古扩展到 PCB 丝印（2026-12-20）
+
+- `scanAnnotations()` 扫完 42 页原理图后，切到 PCB 读 `eda.pcb_PrimitiveString.getAll()`（泰山派 74 条丝印文本）
+  → 同样走 `makeProposal()`；不传 x/y（避免 PCB 坐标 vs 原理图坐标的邻近推断）；`source.page='PCB'` + `layer`
+- 实测：`scanned` 445 → **519**（=445+74）；耗时 37.2s；提案仍 1 条（丝印未命中约束规则），dropped 518；可取消逻辑不变
+- 版本 v0.23.0；缺口清单 G5 标为已补
+
 ## v0.22.0 · G3 语义 diff（相对基线快照）（2026-12-20）
 
 - `setSnapshotBaseline()` / `diffSnapshot()`：把当前快照存为基线（`cc:snapbase:<uuid>`：1497 器件 / 1010 网络 / PCB 指标），
