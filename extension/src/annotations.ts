@@ -39,6 +39,9 @@ export interface PartLite {
 	primitiveId?: string
 	x?: number
 	y?: number
+	value?: string
+	supplierId?: string
+	params?: Record<string, string>
 }
 
 const NOISE = /设计流程|快捷键|顶部菜单|右键菜单|步骤|扫码|微信|联系|公众号|技术支持|电气连接/;
@@ -149,9 +152,19 @@ export function makeProposal(
 
 	const p = anchor.part;
 	const cands = anchor.how.startsWith('proximity') ? anchorCandidates(text, parts, source) : undefined;
+	// identity：用当前器件的全量同一性（device/footprint/supplierId/value/params）——
+	// 只填 device+footprint 的话，带 value 的器件判定会 WARN「未约定参数值」（v0.26.1 在 LLM 提案里同样修过）。
 	const expect: Record<string, any> = cls.type === 'identity'
-		? { device: p.device, ...(p.footprint ? { footprint: p.footprint } : {}) }
-		: { text: text.trim() };
+		? {
+			device: p.device,
+			...(p.footprint ? { footprint: p.footprint } : {}),
+			...(p.supplierId ? { supplierId: p.supplierId } : {}),
+			...(p.value ? { value: p.value } : {}),
+			...(p.params && Object.keys(p.params).length ? { params: p.params } : {}),
+		}
+		: cls.type === 'presence'
+			? { must: true, text: text.trim() }
+			: { text: text.trim() };
 
 	return {
 		proposal: {

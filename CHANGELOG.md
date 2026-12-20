@@ -55,6 +55,13 @@
   - 全文数字随 32 条更新；`locks32.png` / `review32.png` 截图以 v0.26.2 面板实态重截；契约考古数字 519 条 / 37.2s / PCB 丝印 / 三候选
   - 旁白 / 字幕 / BGM 重生成，云扬男声；文件 deliver/CircuitContract-demo-v0.26.2.mp4 + .srt
 
+## v0.27.0 · 契约考古：真实原理图注记 → 7 条可执行契约（2026-12-20）
+
+- 修契约考古 identity 提案：expect 从 device+footprint 补齐为全量（supplierId/value/params）→ 不再 WARN「未约定参数值」；presence must:true；toPartLite 补字段；新增 build-tools/test-annotations.mjs（5 项）
+- 读泰山派原理图（42 页/1497 器件/1010 网络/519 文本）→ 写入 7 条中文【契约】注记（D2 TVS / R16 REXT / C70 / C71 / R18 REXT / R137 SD 检测 / U111 ES8388）
+- 实测：scanAnnotations scanned 519→526 · proposals 1→8 · apply 7 → **39 条** · runCheck **PASS 39 / WARN 0** · runDrill total 39 / breakable 36 / detected 36 / passedAfter 36
+- 新增 docs/契约考古-真实注记.md（逐条注记、expect、价值与局限）
+
 ## v0.26.2 · G4 LLM 契约提案（真实 DeepSeek 实测通过）2026-12-20
 
 - `extension/src/llm-proposals.ts`：`buildProposalPrompt` / `parseProposalReply`（白名单：类型/位号/表达式；identity expect 系统填全量 current 字段）/ `proposeViaLLM`（OpenAI 兼容 /chat/completions）

@@ -25,7 +25,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.26.2';
+const CC_VERSION = '0.27.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -4557,6 +4557,9 @@ function toPartLite(c: any): PartLite {
 		primitiveId: c.primitiveId,
 		x: c.x,
 		y: c.y,
+		value: String((c.otherProperty && c.otherProperty['Value']) || c.value || ''),
+		supplierId: c.supplierId || '',
+		params: pickParams(c.otherProperty),
 	};
 }
 
@@ -4624,7 +4627,7 @@ async function scanAnnotations(): Promise<ScanResult> {
 					const rawStr = (await eda.pcb_PrimitiveString.getAll()) || [];
 					let snapParts: any[] = [];
 					try {
-						snapParts = ((await readSnapshotAll()).parts || []).map((p: any) => ({ designator: p.designator, device: p.device || '', footprint: p.footprint || '', uniqueId: p.uniqueId || '', primitiveId: p.primitiveId || '' }));
+						snapParts = ((await readSnapshotAll()).parts || []).map((p: any) => ({ designator: p.designator, device: p.device || '', footprint: p.footprint || '', uniqueId: p.uniqueId || '', primitiveId: p.primitiveId || '', value: p.value || '', supplierId: p.supplierId || '', params: p.params || {} }));
 					} catch { snapParts = []; }
 					for (const ss of rawStr as any[]) {
 						const text = String(ss.text ?? '').trim();
