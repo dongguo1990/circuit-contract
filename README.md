@@ -10,6 +10,8 @@
 
 **参赛**：嘉立创EDA「AI 驱动硬件开发工具生态热身赛」· **工具生态赛道** ｜ **许可证**：Apache-2.0
 
+▶ **演示视频**（v0.31.1 · 6:46 · 20 页）：[CircuitContract-demo-v0.31.1.mp4](docs/video/CircuitContract-demo-v0.31.1.mp4) · [字幕](docs/video/CircuitContract-demo-v0.31.1.srt)
+
 ---
 
 ## 目录
