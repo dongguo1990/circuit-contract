@@ -169,6 +169,30 @@ function cmdUnwaive(opts) {
   return r.ok ? 0 : 3;
 }
 
+
+function cmdDiffBase(opts) {
+  const r = invoke('return await globalThis.__cc.setSnapshotBaseline();', opts);
+  if (opts.json) console.log(JSON.stringify(r, null, 2)); else console.log(r.msg || '');
+  return r.ok ? 0 : 3;
+}
+
+function cmdDiff(opts) {
+  const r = invoke('return await globalThis.__cc.diffSnapshot();', opts);
+  if (opts.json) { console.log(JSON.stringify(r, null, 2)); return r.ok ? 0 : 3; }
+  if (!r.ok) { console.log(r.msg || 'diff 失败'); return 3; }
+  const s = r.summary || {};
+  console.log(`语义 diff（基线 ${r.baseAt} → ${r.at}）` + (r.identical ? '：一致，无语义变化' : ''));
+  console.log(`器件 +${s.partsAdded} −${s.partsRemoved} 改${s.partsChanged} | 网络 +${s.netsAdded} −${s.netsRemoved} 改${s.netsChanged} | PCB ${s.pcbMetricsChanged} | 角色 ${s.rolesChanged}`);
+  for (const c of (r.parts.changed || [])) console.log(`器件改 ${c.ref}: ` + Object.entries(c.fields).map(([k,v]) => `${k}: ${v.from} → ${v.to}`).join('；'));
+  for (const a of (r.parts.added || [])) console.log('器件+ ' + a);
+  for (const a of (r.parts.removed || [])) console.log('器件− ' + a);
+  for (const c of (r.nets.changed || [])) console.log(`网络改 ${c.net}: +${c.addedEndpoints.join(', ')} −${c.removedEndpoints.join(', ')}`);
+  for (const a of (r.nets.added || [])) console.log('网络+ ' + a);
+  for (const a of (r.nets.removed || [])) console.log('网络− ' + a);
+  for (const c of (r.pcbChanges || [])) console.log(`PCB ${c.metric}: ${c.from} → ${c.to}`);
+  return 0;
+}
+
 function cmdRefresh(opts) {
   const r = invoke('return await globalThis.__cc.refreshSnapshot();', opts);
   console.log(r.msg || ''); return 0;
@@ -193,6 +217,8 @@ function help() {
   check [--all] [--strict]  运行检查：PASS/WARN/FAIL/未解析/SKIP + 修复建议
                             退出码 0=无 FAIL；3=有 FAIL/未解析；4=strict 且有 WARN
   drill                  逐条改坏演练（26/26 检出）→ 修复意见 → 修复后 PASS
+  diffbase               把当前快照设为语义 diff 基线
+  diff                   当前快照 vs 基线：器件/网络/PCB 指标/角色
   waive <ID> --reason 理由   豁免一条 WARN 契约（需要评审/所有者权限，必须写理由）
   unwaive <ID>            撤销豁免
   report [--out FILE]    导出 Markdown 检查报告（.cc/check-report.md）
@@ -222,6 +248,8 @@ function guide() {
       { name: 'list', json: true, args: ['--type T'], desc: '契约列表' },
       { name: 'check', json: true, args: ['--all', '--strict'], desc: '运行检查（按需，不是实时监控）返回 summary + rows(含 suggestion)', exit: '0 无 FAIL；3 有 FAIL/未解析；4 strict 且有 WARN' },
       { name: 'drill', json: true, desc: '逐条改坏演练：summary{total,breakable,detected,notApplicable,passedAfter} + rows{id,type,mutation,broken,detail,suggestion,after}' },
+      { name: 'diffbase', json: true, desc: '把当前快照设为语义 diff 基线' },
+      { name: 'diff', json: true, desc: '当前快照 vs 基线：器件/网络/PCB/角色 语义变化' },
       { name: 'waive <ID> --reason T', json: true, desc: '豁免一条 WARN 契约（理由必填，需审批权限）' },
       { name: 'unwaive <ID>', json: true, desc: '撤销豁免' },
       { name: 'report', json: true, args: ['--out FILE'], desc: '导出 Markdown 检查报告' },
@@ -337,6 +365,8 @@ async function main() {
     if (cmd === 'color') return cmdColor(opts);
     if (cmd === 'annotations') return cmdAnnotations(opts);
     if (cmd === 'refresh') return cmdRefresh(opts);
+    if (cmd === 'diffbase') return cmdDiffBase(opts);
+    if (cmd === 'diff') return cmdDiff(opts);
     if (cmd === 'waive') return cmdWaive(opts);
     if (cmd === 'unwaive') return cmdUnwaive(opts);
     console.error(`未知命令: ${cmd}。用 "node cli/cc.mjs help" 查看用法。`);

@@ -204,6 +204,8 @@
         <button class="act primary" id="btnCheck">运行检查</button>
         <button class="act" id="btnReport">导出检查报告…</button>
         <button class="act" id="btnDrill">演练：改坏→修复</button>
+        <button class="act" id="btnDiffBase">设为 diff 基线</button>
+        <button class="act" id="btnDiff">对比基线</button>
         <span class="small" id="checkAt"></span>
       </div>
       <div id="checkSummary" class="small"></div>
@@ -665,6 +667,38 @@
       catch (e) { setStatus('检查失败：' + (e && e.message ? e.message : e)); }
     });
 
+
+
+    $('btnDiffBase').addEventListener('click', async () => {
+      try { const r = await call('setSnapshotBaseline'); toast(r.msg || '已保存基线'); }
+      catch (e) { toast('保存基线失败：' + (e && e.message ? e.message : e)); }
+    });
+
+    $('btnDiff').addEventListener('click', async () => {
+      try {
+        const r = await call('diffSnapshot');
+        if (!r || !r.ok) { toast(r && r.msg ? r.msg : 'diff 失败'); return; }
+        const s = r.summary || {};
+        let body = '<div class="small">基线：' + esc(r.baseAt) + ' → 现在：' + esc(r.at) + '</div>';
+        body += '<div style="margin:6px 0">' + (r.identical ? '<b style="color:var(--ok)">与基线快照一致：没有语义变化</b>' : '') + '</div>';
+        body += '<div class="small">器件：+<b>' + (s.partsAdded||0) + '</b> / −<b>' + (s.partsRemoved||0) + '</b> / 改 <b>' + (s.partsChanged||0) + '</b>　网络：+<b>' + (s.netsAdded||0) + '</b> / −<b>' + (s.netsRemoved||0) + '</b> / 改 <b>' + (s.netsChanged||0) + '</b>　PCB 指标 <b>' + (s.pcbMetricsChanged||0) + '</b>　角色 <b>' + (s.rolesChanged||0) + '</b></div>';
+        body += '<div class="tableWrap" style="max-height:50vh;margin-top:6px"><table><thead><tr><th>类别</th><th>对象</th><th>变化</th></tr></thead><tbody>';
+        for (const c of (r.parts && r.parts.changed || [])) body += '<tr><td>器件改</td><td>' + esc(c.ref) + '</td><td class="small">' + esc(Object.entries(c.fields).map(([k,v]) => k + ': ' + v.from + ' → ' + v.to).join('；')) + '</td></tr>';
+        for (const a of (r.parts && r.parts.added || [])) body += '<tr><td>器件+</td><td>' + esc(a) + '</td><td></td></tr>';
+        for (const a of (r.parts && r.parts.removed || [])) body += '<tr><td>器件−</td><td>' + esc(a) + '</td><td></td></tr>';
+        for (const c of (r.nets && r.nets.changed || [])) body += '<tr><td>网络改</td><td>' + esc(c.net) + '</td><td class="small">+' + esc(c.addedEndpoints.join(', ')) + '　−' + esc(c.removedEndpoints.join(', ')) + '</td></tr>';
+        for (const a of (r.nets && r.nets.added || [])) body += '<tr><td>网络+</td><td>' + esc(a) + '</td><td></td></tr>';
+        for (const a of (r.nets && r.nets.removed || [])) body += '<tr><td>网络−</td><td>' + esc(a) + '</td><td></td></tr>';
+        for (const c of (r.pcbChanges || [])) body += '<tr><td>PCB</td><td>' + esc(c.metric) + '</td><td>' + esc(String(c.from)) + ' → ' + esc(String(c.to)) + '</td></tr>';
+        for (const c of (r.rolesChanged || [])) body += '<tr><td>角色计数</td><td>' + esc(c.role) + '</td><td>' + c.from + ' → ' + c.to + '</td></tr>';
+        body += '</tbody></table></div>';
+        const p = r.power || {};
+        if ((p.changed||[]).length || (p.added||[]).length || (p.removed||[]).length) body += '<div class="small" style="margin-top:6px">电源树：改 ' + esc((p.changed||[]).join(', ')) + '；+ ' + esc((p.added||[]).join(', ')) + '；− ' + esc((p.removed||[]).join(', ')) + '</div>';
+        $('modal').classList.add('xwide');
+        openModal('语义 diff：与基线快照对比', body, null, { hideOk: true });
+      }
+      catch (e) { toast('diff 失败：' + (e && e.message ? e.message : e)); }
+    });
 
     $('btnDrill').addEventListener('click', async () => {
       try {

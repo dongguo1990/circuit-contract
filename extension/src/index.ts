@@ -24,7 +24,7 @@ function panelHtmlPath(): string { return '/iframe/panel-' + CC_VERSION + '.html
 const STORAGE_PREFIX = 'cc:contract:';
 const PROJECT_DIR_PREFIX = 'cc:projdir:';
 const DOCK_ID = 'cc-dock';
-const CC_VERSION = '0.21.0';
+const CC_VERSION = '0.22.0';
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -599,6 +599,112 @@ export async function revokeWaiver(id: string): Promise<{ ok: boolean, msg: stri
 		return { ok, msg: ok ? `已撤销 ${id} 的豁免` : '保存失败' };
 	}
 	catch (e: any) { return { ok: false, msg: `撤销失败：${e?.message ?? e}` }; }
+}
+
+const SNAPBASE_KEY = 'cc:snapbase:';
+
+/** 语义 diff 的“基线快照”：把当前的器件/网络/PCB 关键指标 c存一份（给之后的 diff 用）。 */
+export async function setSnapshotBaseline(): Promise<{ ok: boolean, msg: string, at?: string, parts?: number, nets?: number }> {
+	try {
+		const info = await projectInfo();
+		const snap: any = await readSnapshotAll();
+		let pcb: any = null;
+		try { pcb = await readPcbGeometryAndReturn({ drc: false }); } catch { pcb = null; }
+		const compact = {
+			at: nowIso(), uuid: info.uuid,
+			parts: snap.parts.map(p => ({ designator: p.designator, device: p.device || '', footprint: p.footprint || '', supplierId: p.supplierId || '', manufacturerId: p.manufacturerId || '', value: p.value || '', params: p.params || {} })),
+			nets: snap.nets,
+			pcb: pcb ? {
+				bbox: pcb.bbox, traceWidth: pcb.traceWidth, stackup: pcb.stackup ? { copperLayers: pcb.stackup.copperLayers, layerCount: pcb.stackup.layerCount, totalThickness: pcb.stackup.totalThickness } : null,
+				counts: pcb.counts, impedance: pcb.impedance ? { ohm: pcb.impedance.ohm } : null, mountingHoles: pcb.mountingHoles ? { count: pcb.mountingHoles.count } : null,
+				regions: pcb.regions ? pcb.regions.length : 0,
+			} : null,
+		};
+		await eda.sys_Storage.setExtensionUserConfig(SNAPBASE_KEY + info.uuid, compact);
+		return { ok: true, msg: `已把当前快照存为语义 diff 基线（${compact.parts.length} 器件 / ${Object.keys(compact.nets).length} 网络）`, at: compact.at, parts: compact.parts.length, nets: Object.keys(compact.nets).length };
+	}
+	catch (e: any) { return { ok: false, msg: `保存基线失败：${e?.message ?? e}` }; }
+}
+
+function _setDiff(a: string[], b: string[]): { added: string[], removed: string[] } {
+	const B = new Set(b), A = new Set(a);
+	return { added: b.filter(x => !A.has(x)), removed: a.filter(x => !B.has(x)) };
+}
+
+/** 语义 diff：当前快照 vs 上一次「设为基线」的快照（器件/网络/PCB 指标）。 */
+export async function diffSnapshot(): Promise<any> {
+	try {
+		const info = await projectInfo();
+		let base: any = null;
+		try { base = eda.sys_Storage.getExtensionUserConfig(SNAPBASE_KEY + info.uuid); } catch { base = null; }
+		if (!base || !base.parts) return { ok: false, msg: '还没有基线快照：先在面板「审阅」里点「设为 diff 基线」' };
+		const snap: any = await readSnapshotAll();
+		let pcb: any = null;
+		try { pcb = await readPcbGeometryAndReturn({ drc: false }); } catch { pcb = null; }
+
+		// ---- parts ----
+		const baseParts: Record<string, any> = {}; for (const p of base.parts) baseParts[p.designator] = p;
+		const curParts: Record<string, any> = {}; for (const p of snap.parts) curParts[p.designator] = p;
+		const added = Object.keys(curParts).filter(d => !baseParts[d]);
+		const removed = Object.keys(baseParts).filter(d => !curParts[d]);
+		const changed: any[] = [];
+		for (const d of Object.keys(curParts)) {
+			const a = baseParts[d]; if (!a) continue; const b = curParts[d];
+			const fields: any = {};
+			for (const k of ['device', 'footprint', 'supplierId', 'manufacturerId', 'value']) {
+				if (String(a[k] || '') !== String(b[k] || '')) fields[k] = { from: a[k] || '', to: b[k] || '' };
+			}
+			if (JSON.stringify(a.params || {}) !== JSON.stringify(b.params || {})) fields.params = { from: a.params || {}, to: b.params || {} };
+			if (Object.keys(fields).length) changed.push({ ref: d, fields });
+		}
+
+		// ---- nets ----
+		const baseNets: Record<string, string[]> = base.nets || {};
+		const curNets: Record<string, string[]> = snap.nets || {};
+		const netAdded: string[] = [], netRemoved: string[] = [], netChanged: any[] = [];
+		for (const n of Object.keys(curNets)) {
+			if (!baseNets[n]) { netAdded.push(n); continue; }
+			const { added: ea, removed: er } = _setDiff(baseNets[n], curNets[n]);
+			if (ea.length || er.length) netChanged.push({ net: n, addedEndpoints: ea, removedEndpoints: er });
+		}
+		for (const n of Object.keys(baseNets)) if (!curNets[n]) netRemoved.push(n);
+
+		const isPower = (n: string) => /VCC|VDD|3V3|1V8|5V0|VBUS|VIN/i.test(n);
+		const power = { added: netAdded.filter(isPower), removed: netRemoved.filter(isPower), changed: netChanged.filter(x => isPower(x.net)).map(x => x.net) };
+
+		// ---- pcb metrics ----
+		const pcbChanges: any[] = [];
+		if (base.pcb && pcb) {
+			const cmp = (label: string, a: any, b: any) => { if (a !== b) pcbChanges.push({ metric: label, from: a, to: b }); };
+			cmp('bbox.width', base.pcb.bbox?.width, pcb.bbox?.width);
+			cmp('bbox.height', base.pcb.bbox?.height, pcb.bbox?.height);
+			cmp('stackup.copperLayers', base.pcb.stackup?.copperLayers, pcb.stackup?.copperLayers);
+			cmp('stackup.totalThickness', base.pcb.stackup?.totalThickness, pcb.stackup?.totalThickness);
+			cmp('traceWidth.min', base.pcb.traceWidth?.min, pcb.traceWidth?.min);
+			cmp('traceWidth.max', base.pcb.traceWidth?.max, pcb.traceWidth?.max);
+			cmp('counts.vias', base.pcb.counts?.vias, pcb.counts?.vias);
+			cmp('counts.lines', base.pcb.counts?.lines, pcb.counts?.lines);
+			cmp('counts.components', base.pcb.counts?.components, pcb.counts?.components);
+			cmp('mountingHoles.count', base.pcb.mountingHoles?.count, pcb.mountingHoles?.count);
+			cmp('impedance.ohm', base.pcb.impedance?.ohm, pcb.impedance?.ohm);
+			cmp('regions', base.pcb.regions, pcb.regions ? pcb.regions.length : null);
+		}
+
+		// ---- role counts ----
+		const roleCounts = (parts: any[]) => {
+			const out: Record<string, number> = {};
+			for (const p of parts) { const m = /^([A-Za-z]+)/.exec(p.designator || ''); const k = m ? m[1].toUpperCase() : '?'; out[k] = (out[k] || 0) + 1; }
+			return out;
+		};
+		const rb = roleCounts(base.parts), rc = roleCounts(snap.parts);
+		const rolesChanged: any[] = [];
+		for (const k of new Set([...Object.keys(rb), ...Object.keys(rc)])) if ((rb[k] || 0) !== (rc[k] || 0)) rolesChanged.push({ role: k, from: rb[k] || 0, to: rc[k] || 0 });
+
+		const total = added.length + removed.length + changed.length + netAdded.length + netRemoved.length + netChanged.length + pcbChanges.length;
+		return { ok: true, at: fmtTime(nowIso()), baseAt: base.at || '', identical: total === 0, summary: { partsAdded: added.length, partsRemoved: removed.length, partsChanged: changed.length, netsAdded: netAdded.length, netsRemoved: netRemoved.length, netsChanged: netChanged.length, pcbMetricsChanged: pcbChanges.length, rolesChanged: rolesChanged.length },
+			parts: { added, removed, changed }, nets: { added: netAdded, removed: netRemoved, changed: netChanged }, power, pcbChanges, rolesChanged };
+	}
+	catch (e: any) { return { ok: false, msg: `diff 失败：${e?.message ?? e}` }; }
 }
 
 export async function runCheck(): Promise<{ ok: boolean, at: string, rows: EvalRow[], summary: Record<string, number>, msg?: string }> {
@@ -4325,6 +4431,8 @@ export async function selftest(designator?: string): Promise<any> {
 	runDrill,
 	waiveLock,
 	revokeWaiver,
+	setSnapshotBaseline,
+	diffSnapshot,
 	exportCheckReport,
 	setWorkMode,
 	setProjectFolder,

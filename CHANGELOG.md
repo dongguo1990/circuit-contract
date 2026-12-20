@@ -39,6 +39,15 @@
 - 29 条全 PASS（28 种类型），ERC 行 PASS（LK-0029）`ERC 违规 32 ≤ 基线 32 + 允许 0（error 0 / warn 32；整工程）`
 - 结论：快照/几何/ERC 三处都会先确保正确的激活文档；任意激活文档下结果一致
 
+## v0.22.0 · G3 语义 diff（相对基线快照）（2026-12-20）
+
+- `setSnapshotBaseline()` / `diffSnapshot()`：把当前快照存为基线（`cc:snapbase:<uuid>`：1497 器件 / 1010 网络 / PCB 指标），
+  之后对比：器件 added/removed/changed（device/footprint/supplierId/manufacturerId/value/params 前后）、
+  网络 added/removed/changed（端点增减）、**电源树**（VCC/VDD/3V3…）、**器件角色**计数、PCB 指标（bbox/铜层/板厚/线宽/过孔/安装孔/阻抗/区域）
+- 面板审阅页：新增「设为 diff 基线」「对比基线」按钮（宽弹窗逐项列出）；CLI：`diffbase` / `diff`
+- 实测：基线 → diff identical（0 变化）→ 真改 C5 Value 10uF→1uF → diff 报 `器件改 C5: value 10uF → 1uF`（仅 1 处）→ 改回 → identical；PASS 29
+- 缺口清单 G3 标为已补
+
 ## v0.21.0 · WARN 豁免（必须写理由 + 留痕）+ CLI waive（2026-12-20）
 
 - **G1 WARN 豁免**：新增 `waiveLock(id, reason)` / `revokeWaiver(id)`；仅对 **WARN** 生效；理由必填（空 → 「豁免必须填写理由」）；需要 `approve` 权限（reviewer / owner）
